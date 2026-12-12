@@ -2,7 +2,7 @@
 import { load, state, subscribe, commit, flush } from './store.js';
 import { $, icon, esc, hydratePhotos, closeAllSheets, toast } from './ui.js';
 import { haptic, maybeLove } from './feel.js';
-import { openScanner, closeScanner } from './scanner.js';
+import { openScanner, closeScanner, scannerOpen } from './scanner.js';
 import { finishCoverWork } from './covers.js';
 import * as Home from './views/home.js';
 import * as Library from './views/library.js';
@@ -67,12 +67,14 @@ function render(anim) {
   el.innerHTML = html;
   el._last = document.createElement('div'); el._last.innerHTML = html;
   const sameTabSwitch = old && current.mod.tab && r.mod.tab && current.mod !== r.mod && !r.mod.deep && !current.mod.deep;
-  const a = anim === 'none' ? null : sameTabSwitch ? 'fade' : anim;
+  const swiped = anim === 'swipeL' || anim === 'swipeR';
+  const a = anim === 'none' ? null : sameTabSwitch && !swiped ? 'fade' : anim;
+  if (swiped) el.classList.add(anim === 'swipeL' ? 'enter-swipe-l' : 'enter-swipe-r'); // the old page is already sliding out under her finger
   if (a === 'push') { el.classList.add(flipFrom ? 'enter-fade' : 'enter-push'); old && old.classList.add('leave-push'); }
   else if (a === 'pop') { el.classList.add('enter-pop'); old && old.classList.add('leave-pop'); }
   else if (a === 'fade') { el.classList.add('enter-fade'); old && old.classList.add('leave-fade'); }
   view().appendChild(el);
-  if (old) setTimeout(() => old.remove(), a ? 460 : 0);
+  if (old) setTimeout(() => old.remove(), swiped ? 340 : a ? 460 : 0);
   current = { mod: r.mod, params: r.params, query: r.query, el, path: r.path, ctx };
   wire(el);
   r.mod.mount && r.mod.mount(ctx);
@@ -213,9 +215,71 @@ function wireTabbar() {
   });
 }
 
+// ---------- swipe left/right between the main pages (Home ↔ Library ↔ Notes ↔ You) ----------
+const PAGES = ['home', 'library', 'notes', 'you'];
+const PATHS = { home: '/home', library: '/library', notes: '/notes', you: '/you' };
+const NO_SWIPE = 'input, textarea, select, [contenteditable], [data-drag], .handle, .swipe-card, .spines, .pile, .chips, .picks, .photo-strip, .seg, .help-phone, .crop-wrap, [data-noswipe], .sortable-ghost';
+function scrollsSideways(el, stop) {
+  for (let n = el; n && n !== stop; n = n.parentElement) {
+    if (n.scrollWidth > n.clientWidth + 4) { const o = getComputedStyle(n).overflowX; if (o === 'auto' || o === 'scroll') return true; }
+  }
+  return false;
+}
+function wireSwipe() {
+  const root = view();
+  let st = null;
+  root.addEventListener('touchstart', (e) => {
+    st = null;
+    if (e.touches.length !== 1 || isViewer() || !current || current.mod.deep || !PAGES.includes(current.mod.tab) || current.mod.tab !== tabOf(current.mod)) return;
+    if (document.body.classList.contains('sheet-open') || scannerOpen()) return;
+    const t = e.target;
+    if (t.closest(NO_SWIPE) || scrollsSideways(t, current.el)) return;
+    const x = e.touches[0].clientX;
+    if (x < 18 || x > innerWidth - 18) return; // leave the screen edges to iOS
+    st = { x, y: e.touches[0].clientY, t: Date.now(), dx: 0, lock: null, el: current.el, i: PAGES.indexOf(current.mod.tab) };
+  }, { passive: true });
+  root.addEventListener('touchmove', (e) => {
+    if (!st) return;
+    const dx = e.touches[0].clientX - st.x, dy = e.touches[0].clientY - st.y;
+    if (!st.lock) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      st.lock = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'x' : 'y';
+      if (st.lock === 'x') { st.el.style.animation = 'none'; st.el.style.transition = 'none'; st.el.style.willChange = 'transform'; } // an entrance animation would pin the page in place
+    }
+    if (st.lock !== 'x') return;
+    e.preventDefault();
+    const nextExists = dx < 0 ? st.i < PAGES.length - 1 : st.i > 0;
+    st.dx = nextExists ? dx : dx * 0.25; // rubber band at the ends
+    st.el.style.transform = `translateX(${st.dx}px)`;
+    st.el.style.opacity = String(1 - Math.min(0.35, Math.abs(st.dx) / innerWidth * 0.6));
+  }, { passive: false });
+  const end = () => {
+    if (!st || st.lock !== 'x') { st = null; return; }
+    const { dx, el, i, t } = st; st = null;
+    const v = Math.abs(dx) / Math.max(1, Date.now() - t);
+    const dir = dx < 0 ? 1 : -1;
+    const target = PAGES[i + dir];
+    if (target && (Math.abs(dx) > innerWidth * 0.28 || (v > 0.45 && Math.abs(dx) > 40))) {
+      el.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1), opacity .3s';
+      el.style.transform = `translateX(${dir > 0 ? '-' : ''}100%)`; el.style.opacity = '.4';
+      haptic('select');
+      go(PATHS[target], { anim: dir > 0 ? 'swipeL' : 'swipeR' });
+    } else {
+      el.style.transition = 'transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s';
+      el.style.transform = ''; el.style.opacity = '';
+      setTimeout(() => { el.style.transition = ''; el.style.willChange = ''; }, 380);
+    }
+  };
+  root.addEventListener('touchend', end);
+  root.addEventListener('touchcancel', end);
+}
+// a page's own tab (Home, Library…) — deep pages like a book belong to a tab but aren't swipeable
+function tabOf(mod) { return mod === Home ? 'home' : mod === Library ? 'library' : mod === Notes ? 'notes' : mod === You ? 'you' : null; }
+
 async function boot() {
   await load();
   shell();
+  wireSwipe();
   history.replaceState({ i: 0 }, '', location.hash || (isViewer() ? '#/partner' : '#/home'));
   window.addEventListener('popstate', (e) => {
     closeAllSheets();

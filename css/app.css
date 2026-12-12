@@ -608,3 +608,9 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
 .help-steps .n { width: 24px; height: 24px; border-radius: 12px; background: var(--pink-soft); color: var(--accent-dark); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; transition: background .35s, color .35s; }
 .help-steps li.now { background: var(--pink-faint); transform: translateX(3px); }
 .help-steps li.now .n { background: var(--accent); color: #fff; }
+
+/* swiping between the main pages */
+.screen.enter-swipe-l { animation: swipeInL .32s cubic-bezier(.2,.8,.2,1) both; }
+.screen.enter-swipe-r { animation: swipeInR .32s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes swipeInL { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes swipeInR { from { transform: translateX(-100%); } to { transform: none; } }

@@ -2,7 +2,7 @@
 // add it with one tap, and get "Picked for you" ideas from the authors and kinds of books she loves.
 import { state, books, addBook, authorsOf, STATUSES, byStatus } from '../store.js';
 import { esc, icon, coverHTML, hydratePhotos, openSheet, toast, plural } from '../ui.js';
-import { suggestBooks } from '../lookup.js';
+import { suggestBooks, searchAuthors, booksByAuthor } from '../lookup.js';
 import { processCover } from '../covers.js';
 import { haptic, sound, confetti } from '../feel.js';
 import { addFlowSheet } from '../sheets.js';
@@ -12,6 +12,9 @@ export const tab = 'library';
 
 let query = '';
 let results = [];       // live search results
+let authors = [];       // authors matching what she typed
+let author = null;      // the author she tapped (then we list their books)
+let authorBooks = [];
 let picks = null;       // recommendations (null = not loaded yet)
 let picksWhy = '';
 let ctl = null;          // AbortController for the request in flight
@@ -57,7 +60,7 @@ export function render() {
   const wish = byStatus('wishlist').sort((a, b) => b.addedAt - a.addedAt);
   return `<div class="top-nav"><button class="icon-btn" data-back="/home" aria-label="Back">${icon.back}</button><h1>Wishlist 🎁</h1></div>
     <div class="wish-search">
-      <div class="search">${icon.search}<input type="search" data-q value="${esc(query)}" placeholder="Search any book… e.g. “picture”" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Search for a book"><button class="icon-btn clear ${query ? '' : 'hidden'}" data-act="clear" aria-label="Clear search" style="width:34px;height:34px">${icon.close}</button></div>
+      <div class="search">${icon.search}<input type="search" data-q value="${esc(query)}" placeholder="Search a title or author…" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Search for a book"><button class="icon-btn clear ${query ? '' : 'hidden'}" data-act="clear" aria-label="Clear search" style="width:34px;height:34px">${icon.close}</button></div>
       <div class="sugg-list" data-results aria-live="polite"></div>
     </div>
     <div data-rest>
@@ -81,7 +84,25 @@ function picksHTML() {
   }).join('');
 }
 
+const initials = (n) => n.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+function authorsHTML() {
+  if (!authors.length) return '';
+  return `<p class="sugg-head">Authors</p>` + authors.map((a, i) => `<button class="sugg-main author-row" data-act="author" data-i="${i}"><span class="author-ava">${esc(initials(a.name))}</span><span class="grow"><b class="sugg-t">${highlight(a.name)}</b><span class="sugg-a">${a.works.toLocaleString()} books${a.top ? ' · known for ' + esc(a.top) : ''}</span></span><span class="author-go">All books ›</span></button>`).join('');
+}
+function drawAuthor(el, status) {
+  const box = el.querySelector('[data-results]');
+  box.classList.add('open'); el.querySelector('[data-rest]').classList.add('dim');
+  let html = `<div class="author-head"><button class="chip pink" data-act="unauthor" aria-label="Back to search">‹ ${esc(query.trim())}</button><b>Books by ${esc(author.name)}</b></div>`;
+  if (status === 'loading') html += Array.from({ length: 4 }, () => '<div class="sugg skeleton"><div class="cover"></div><span></span></div>').join('');
+  else if (status === 'error') html += `<p class="sugg-head">Couldn't load their books — are you online?</p>`;
+  else if (!authorBooks.length) html += `<p class="sugg-head">No books found for ${esc(author.name)}</p>`;
+  else html += authorBooks.map((b, i) => rowHTML(b, i, 'author')).join('');
+  box.innerHTML = html; box.scrollTop = 0;
+  hydratePhotos(box);
+}
+
 function drawResults(el, status) {
+  if (author) return drawAuthor(el, status);
   const box = el.querySelector('[data-results]');
   if (!query.trim()) { box.innerHTML = ''; box.classList.remove('open'); el.querySelector('[data-rest]').classList.remove('dim'); return; }
   box.classList.add('open'); el.querySelector('[data-rest]').classList.add('dim');
@@ -90,12 +111,18 @@ function drawResults(el, status) {
   if (local.length) html += `<p class="sugg-head">In your library</p>` + local.map((b) => `<button class="sugg-main mine" data-go="/book/${b.id}">${coverHTML(b)}<span class="grow"><b class="sugg-t">${highlight(b.title)}</b><span class="sugg-a">${esc(authorsOf(b))}</span><span class="own-badge ${b.status === 'wishlist' ? 'wish' : ''}">${esc(STATUSES[b.status].label)}</span></span></button>`).join('');
   if (status === 'loading' && !results.length) html += `<p class="sugg-head">Searching…</p>` + Array.from({ length: 3 }, () => '<div class="sugg skeleton"><div class="cover"></div><span></span></div>').join('');
   else if (status === 'error') html += `<p class="sugg-head">Couldn't search — are you online?</p>`;
-  else if (results.length) {
+  else if (results.length || authors.length) {
     // books already listed under "In your library" aren't repeated
     const mine = new Set(local.map((b) => b.id));
     const rows = results.map((b, i) => { const o = findOwned(b); return o && mine.has(o.id) ? '' : rowHTML(b, i, 'results'); }).join('');
-    if (rows) html += `<p class="sugg-head">${status === 'loading' ? 'Updating…' : 'Books'}</p>` + rows;
-    else if (status === 'done' && !local.length) html += `<p class="sugg-head">No books found — try fewer words</p>`;
+    // typed an author's name (no book title starts with it)? show the authors first
+    const qn = norm(query);
+    const titleHit = results.slice(0, 5).some((b) => norm(b.title).startsWith(qn));
+    const booksHTML = rows ? `<p class="sugg-head">${status === 'loading' ? 'Updating…' : 'Books'}</p>` + rows : '';
+    // she's typing an author's name → authors first; she's typing a title → books only (no "Dulwich Picture Gallery" for "pictu")
+    const nameHit = authors.length && authors.some((a) => norm(a.name).startsWith(qn) || norm(a.name).split(' ').pop().startsWith(qn.split(' ').pop()) && qn.includes(' '));
+    html += nameHit || !titleHit ? authorsHTML() + booksHTML : booksHTML;
+    if (!rows && !authors.length && status === 'done' && !local.length) html += `<p class="sugg-head">No books found — try fewer words</p>`;
   }
   else if (status === 'done') html += `<p class="sugg-head">No books found — try fewer words</p>`;
   box.innerHTML = html;
@@ -105,15 +132,16 @@ function drawResults(el, status) {
 async function runSearch(el) {
   const q = query.trim();
   if (ctl) ctl.abort();
-  if (q.length < 2) { results = []; drawResults(el, 'done'); return; }
+  author = null;
+  if (q.length < 2) { results = []; authors = []; drawResults(el, 'done'); return; }
   ctl = new AbortController();
   drawResults(el, 'loading');
+  const sig = ctl.signal;
+  searchAuthors(q, { signal: sig }).then((a) => { if (q !== query.trim() || author) return; authors = a; drawResults(el, 'done'); }).catch(() => {});
   try {
-    const r = await suggestBooks(q, { signal: ctl.signal, max: 12 });
+    const r = await suggestBooks(q, { signal: sig, max: 12 });
     if (q !== query.trim()) return; // she kept typing
-    // books whose title starts with what she typed come first (that's the "autofill" feel)
-    const ql = q.toLowerCase();
-    results = r.sort((a, b) => (norm(b.title).startsWith(norm(ql)) ? 1 : 0) - (norm(a.title).startsWith(norm(ql)) ? 1 : 0));
+    results = r; // already ranked: titles starting with what she typed, then popularity (box sets last)
     drawResults(el, 'done');
   } catch (e) {
     if (e.name === 'AbortError') return;
@@ -175,7 +203,7 @@ export function mount(ctx) {
   }
 }
 
-function listOf(name) { return name === 'picks' ? picks || [] : results; }
+function listOf(name) { return name === 'picks' ? picks || [] : name === 'author' ? authorBooks : results; }
 
 function addToWishlist(b, el) {
   if (findOwned(b)) { toast('Already in your library ♥'); return; }
@@ -187,11 +215,22 @@ function addToWishlist(b, el) {
 }
 
 export const actions = {
-  clear: (el, e, ctx) => { query = ''; results = []; const inp = ctx.el.querySelector('[data-q]'); inp.value = ''; inp.focus(); el.classList.add('hidden'); drawResults(ctx.el); },
+  author: async (el, e, ctx) => {
+    const a = authors[Number(el.dataset.i)]; if (!a) return;
+    author = a; authorBooks = [];
+    drawResults(ctx.el, 'loading');
+    if (ctl) ctl.abort();
+    ctl = new AbortController();
+    try { const list = await booksByAuthor(a.name, { signal: ctl.signal }); if (author !== a) return; authorBooks = list; drawResults(ctx.el, 'done'); }
+    catch (err) { if (err.name !== 'AbortError' && author === a) drawResults(ctx.el, 'error'); }
+  },
+  unauthor: (el, e, ctx) => { author = null; drawResults(ctx.el, 'done'); },
+  clear: (el, e, ctx) => { query = ''; results = []; authors = []; author = null; const inp = ctx.el.querySelector('[data-q]'); inp.value = ''; inp.focus(); el.classList.add('hidden'); drawResults(ctx.el); },
   add: (el, e, ctx) => {
     const b = listOf(el.dataset.list)[Number(el.dataset.i)]; if (!b) return;
     addToWishlist(b, el);
     if (el.dataset.list === 'picks') { picks.splice(Number(el.dataset.i), 1); }
+    if (author) { drawResults(ctx.el, 'done'); return; }
     drawResults(ctx.el, 'done');
   },
   open: (el, e, ctx) => {

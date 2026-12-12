@@ -173,7 +173,8 @@ function rank(list, q) {
   const n = (x) => String(x || '').toLowerCase().replace(/^(the|a|an) /, '');
   const qn = n(q);
   const score = (b) => (n(b.title).startsWith(qn) ? 4 : n(b.title).includes(qn) ? 2 : 0) + (b.authors.some((a) => n(a).includes(qn)) ? 3 : 0)
-    + Math.min(4, Math.log10((b._ed || 0) + 1) * 1.6) + (b.coverUrl ? 1.5 : 0) + (b.description ? 0.5 : 0);
+    + Math.min(4, Math.log10((b._ed || 0) + 1) * 1.6) + (b.coverUrl ? 1.5 : 0) + (b.description ? 0.5 : 0)
+    - (/\b(collection set|books? (collection|set)|box(ed)? set|ebook collection|\d+ books)\b/i.test(b.title) ? 4 : 0); // box sets go to the bottom
   return list.map((b, i) => ({ b, s: score(b) - i * 0.01 })).sort((x, y) => y.s - x.s).map((x) => x.b);
 }
 async function googleSearch(url, signal) {
@@ -185,8 +186,15 @@ async function googleSearch(url, signal) {
   return (j.items || []).map(fromGoogle);
 }
 // Google first (better descriptions); Open Library if Google fails or finds nothing.
-async function anySearch(query, gUrl, { max, signal }) {
+async function anySearch(query, gUrl, { max, signal, both = false }) {
   const plain = !/(inauthor|subject|isbn):/i.test(query);
+  if (!plain && both) {
+    const [g, o] = await Promise.allSettled([googleSearch(gk(gUrl), signal), olSearch(query, { max, signal })]);
+    if (signal && signal.aborted) throw new DOMException('aborted', 'AbortError');
+    const gl = g.status === 'fulfilled' ? g.value : [], ol = o.status === 'fulfilled' ? o.value : [];
+    if (!gl.length && !ol.length && o.status === 'rejected') throw o.reason;
+    return rank(mergeShared(gl, ol), '');
+  }
   if (!plain) {
     let list = [];
     try { list = await googleSearch(gk(gUrl), signal); } catch (e) { if (e.name === 'AbortError') throw e; }
@@ -198,24 +206,28 @@ async function anySearch(query, gUrl, { max, signal }) {
   const gl = g.status === 'fulfilled' ? g.value : [], ol = o.status === 'fulfilled' ? o.value : [];
   if (!gl.length && !ol.length && g.status === 'rejected' && o.status === 'rejected') throw o.reason;
   // when both have the same book, keep Google's (it has the blurb) but borrow Open Library's popularity
+  return rank(mergeShared(gl, ol), query.trim());
+}
+// when both services have the same book, Open Library's copy borrows Google's blurb and vice versa
+function mergeShared(gl, ol) {
   const key = (b) => b.title.toLowerCase().replace(/^(the|a|an) /, '').split(/[:/(]/)[0].trim() + '|' + (b.authors[0] || '').toLowerCase().replace(/[^a-z]/g, '').slice(-8);
   const gBy = new Map(); for (const b of gl) if (!gBy.has(key(b))) gBy.set(key(b), b);
   for (const b of ol) { const m = gBy.get(key(b)); if (m) { m._ed = Math.max(m._ed, b._ed); if (!b.description) b.description = m.description; if (!b.pages) b.pages = m.pages; if (!m.coverUrl) m.coverUrl = b.coverUrl; } }
-  return rank([...gl, ...ol], query.trim());
+  return [...gl, ...ol];
 }
-const dedupe = (list) => { const seen = new Set(); return list.filter((b) => { const k = b.title.toLowerCase().replace(/^(the|a|an) /, '').split(/[:/(]/)[0].trim() + '|' + (b.authors[0] || '').toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); };
+const dedupe = (list) => { const seen = new Set(); return list.filter((b) => { const k = b.title.toLowerCase().replace(/^(the|a|an) /, '').split(/[:/(]/)[0].replace(/[^a-z0-9]+/g, '') + '|' + (b.authors[0] || '').toLowerCase().replace(/[^a-z]/g, '').slice(-8); if (seen.has(k)) return false; seen.add(k); return true; }); };
 const withCovers = (b) => { b.coverCandidates = [b.coverUrl, b.isbn ? openLibraryCoverURL(b.isbn) : ''].filter(Boolean); return b; };
 
 const FIELDS = '&fields=items(id,volumeInfo(title,subtitle,authors,pageCount,publishedDate,description,categories,imageLinks,industryIdentifiers,language,averageRating,ratingsCount))';
 const cache = new Map();
 // Live suggestions while typing. Cancels the previous request when a new letter is typed.
-export async function suggestBooks(query, { signal, max = 10, raw = false } = {}) {
+export async function suggestBooks(query, { signal, max = 10, raw = false, both = false } = {}) {
   const q = query.trim();
   if (q.length < 2) return [];
-  const key = (raw ? 'r:' : 'q:') + q.toLowerCase() + ':' + max;
+  const key = (raw ? 'r:' : both ? 'b:' : 'q:') + q.toLowerCase() + ':' + max;
   if (cache.has(key)) return cache.get(key);
   const url = 'https://www.googleapis.com/books/v1/volumes?printType=books&orderBy=relevance&maxResults=' + max + '&q=' + encodeURIComponent(q) + FIELDS;
-  const out = dedupe(await anySearch(q, url, { max, signal })).map(withCovers);
+  const out = dedupe(await anySearch(q, url, { max, signal, both })).map(withCovers);
   cache.set(key, out);
   if (cache.size > 200) cache.delete(cache.keys().next().value);
   return out;
@@ -242,4 +254,39 @@ export async function fetchCover(candidates) {
     } catch (e) { /* try the next one */ }
   }
   return null;
+}
+
+// ---------- authors ----------
+// "austen", "sally roo", "stephen k" → the real authors, most prolific first.
+const authorCache = new Map();
+export async function searchAuthors(query, { signal } = {}) {
+  const q = query.trim().toLowerCase();
+  if (q.length < 3) return [];
+  if (authorCache.has(q)) return authorCache.get(q);
+  const words = q.replace(/[^a-z0-9\u00c0-\u024f .'-]/g, ' ').split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const url = 'https://openlibrary.org/search/authors.json?q=' + encodeURIComponent(words.join(' ') + '*') + '&limit=20&sort=work_count%20desc';
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+  if (signal) signal.addEventListener('abort', () => ctl.abort(), { once: true });
+  let docs = [];
+  try { const r = await fetch(url, { signal: ctl.signal }); if (r.ok) docs = (await r.json()).docs || []; } finally { clearTimeout(t); }
+  const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ');
+  const qw = norm(words.join(' ')).split(' ').filter(Boolean);
+  // every word she typed must start one of the words in the author's name (so "stephen k" ≠ Goethe)
+  const fits = (name) => { const nw = norm(name).split(' ').filter(Boolean); return qw.every((w) => nw.some((x) => x.startsWith(w))); };
+  const seen = new Set();
+  const notPerson = /\b(pictures|staff|press|inc|ltd|publishing|publications|studios?|company|editors|corporation|association|society|department|university|council|group)\b/i;
+  const out = docs.filter((d) => d.name && fits(d.name) && !notPerson.test(d.name) && (d.work_count || 0) >= 3).filter((d) => { const k = norm(d.name).replace(/ /g, ''); if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, 3).map((d) => ({ name: d.name, works: d.work_count || 0, top: d.top_work || '', key: d.key || '' }));
+  authorCache.set(q, out);
+  return out;
+}
+// All the well-known books by one author, most popular first.
+export async function booksByAuthor(name, { signal, max = 24 } = {}) {
+  const last = name.toLowerCase().split(/\s+/).pop().replace(/[^a-z]/g, '');
+  const list = await suggestBooks('inauthor:"' + name + '"', { signal, max, both: true });
+  // her own language only (the same book in Romanian isn't much use), and only books really by this author
+  const seen = new Set();
+  return list.filter((b) => b.authors.some((a) => a.toLowerCase().replace(/[^a-z ]/g, '').includes(last)) && (!b.language || /^(en|eng)$/i.test(b.language)))
+    .filter((b) => { const k = b.title.toLowerCase().split(/[:(]/)[0].replace(/[^a-z0-9]+/g, ''); if (seen.has(k)) return false; seen.add(k); return true; }); // one edition each
 }

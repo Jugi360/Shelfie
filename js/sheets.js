@@ -7,7 +7,7 @@ import {
 import { openSheet, esc, icon, coverHTML, hydratePhotos, toast, stars, makeSortable, promptSheet, confirmSheet, pickPhoto, shrinkImage, $, $$ } from './ui.js';
 import { haptic, sound, confetti, showLove } from './feel.js';
 import { processCover, setOwnCover } from './covers.js';
-import { searchBooks, normaliseISBN } from './lookup.js';
+import { searchBooks, normaliseISBN, searchAuthors, booksByAuthor } from './lookup.js';
 import { go } from './app.js';
 
 const STATUS_CHOICES = [
@@ -123,14 +123,38 @@ export function searchSheet({ onClose, onAdded } = {}) {
     const q = input.value.trim(); if (!q) return;
     input.blur();
     res.innerHTML = '<p class="muted small center">Searching…</p>';
+    let authors = [];
     try {
       const isbn = normaliseISBN(q);
-      results = await searchBooks(isbn ? 'isbn:' + isbn : q);
+      [results, authors] = await Promise.all([searchBooks(isbn ? 'isbn:' + isbn : q), isbn ? [] : searchAuthors(q).catch(() => [])]);
     } catch (err) { res.innerHTML = '<p class="muted small center">Couldn\'t search — are you online?</p>'; return; }
-    if (!results.length) { res.innerHTML = '<p class="muted small center">Nothing found. Try fewer words, or add it yourself.</p>'; return; }
-    res.innerHTML = results.map((b, i) => `<button class="pick-row" data-i="${i}">${coverHTML(Object.assign({ id: 'r' + i }, b))}<span class="grow"><span class="pt">${esc(b.title)}</span><br><span class="pa">${esc(authorsOf(b))}${b.year ? ' · ' + esc(b.year) : ''}</span></span></button>`).join('');
+    if (!results.length && !authors.length) { res.innerHTML = '<p class="muted small center">Nothing found. Try fewer words, or add it yourself.</p>'; return; }
+    lastQ = q; lastAuthors = authors;
+    drawList();
   };
-  res.addEventListener('click', (e) => {
+  let lastQ = '', lastAuthors = [], saved = [];
+  const authorRows = () => lastAuthors.length ? `<p class="tiny muted" style="font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:4px 4px 0">Authors</p>` + lastAuthors.map((a, i) => `<button class="pick-row" data-author="${i}"><span class="author-ava">${esc(a.name.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span><span class="grow"><span class="pt">${esc(a.name)}</span><br><span class="pa">${a.works.toLocaleString()} books${a.top ? ' · ' + esc(a.top) : ''}</span></span><span class="author-go">All ›</span></button>`).join('') : '';
+  const drawList = (head = '') => {
+    const titleHit = results.slice(0, 5).some((b) => b.title.toLowerCase().replace(/^(the|a|an) /, '').startsWith(lastQ.toLowerCase().replace(/^(the|a|an) /, '')));
+    const books = results.map((b, i) => `<button class="pick-row" data-i="${i}">${coverHTML(Object.assign({ id: 'r' + i }, b))}<span class="grow"><span class="pt">${esc(b.title)}</span><br><span class="pa">${esc(authorsOf(b))}${b.year ? ' · ' + esc(b.year) : ''}</span></span></button>`).join('');
+    const qn = lastQ.toLowerCase().replace(/^(the|a|an) /, '');
+    const nameHit = lastAuthors.some((a) => a.name.toLowerCase().startsWith(qn));
+    res.innerHTML = head ? head + books : (nameHit || !titleHit ? authorRows() + books : books);
+    hydratePhotos(res);
+  };
+  res.addEventListener('click', async (e) => {
+    const back = e.target.closest('[data-unauthor]');
+    if (back) { results = saved; drawList(); return; }
+    const au = e.target.closest('[data-author]');
+    if (au) {
+      const a = lastAuthors[Number(au.dataset.author)]; if (!a) return;
+      haptic('tap');
+      saved = results;
+      res.innerHTML = '<p class="muted small center">Finding ' + esc(a.name) + '\'s books…</p>';
+      try { results = await booksByAuthor(a.name); } catch (err) { results = []; }
+      drawList(`<div class="author-head"><button class="chip pink" data-unauthor>‹ Back</button><b>Books by ${esc(a.name)}</b></div>` + (results.length ? '' : '<p class="muted small center">Couldn\'t find their books — are you online?</p>'));
+      return;
+    }
     const r = e.target.closest('[data-i]'); if (!r) return;
     haptic('tap');
     const b = results[Number(r.dataset.i)];

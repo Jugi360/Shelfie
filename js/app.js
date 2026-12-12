@@ -16,13 +16,14 @@ import * as Love from './views/love.js';
 import * as Welcome from './views/welcome.js';
 import * as Partner from './views/partner.js';
 import * as Wishlist from './views/wishlist.js';
+import * as Help from './views/help.js';
 import { initCloud, onCloud, cloud } from './cloud.js';
 import './cloud-ui.js';
 
 const routes = [
   [/^\/?$/, Home], [/^\/home$/, Home], [/^\/library$/, Library], [/^\/book\/([\w-]+)$/, Book],
   [/^\/notes$/, Notes], [/^\/you$/, You], [/^\/collection\/([\w-]+)$/, Collection], [/^\/shelf\/([\w-]+)$/, Shelf],
-  [/^\/swipe$/, Swipe], [/^\/love$/, Love], [/^\/welcome$/, Welcome], [/^\/partner$/, Partner], [/^\/wishlist$/, Wishlist],
+  [/^\/swipe$/, Swipe], [/^\/love$/, Love], [/^\/welcome$/, Welcome], [/^\/partner$/, Partner], [/^\/wishlist$/, Wishlist], [/^\/help$/, Help],
 ];
 
 const view = () => $('#view');

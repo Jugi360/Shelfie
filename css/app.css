@@ -588,3 +588,23 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
 .spines.jumble .spine.lying { border-radius: 2px 5px 5px 2px; align-self: flex-end; margin: 0 1px; }
 .spines.jumble .spine.lying::before { left: 8px; right: auto; top: 3px; bottom: 3px; width: 3px; height: auto; }
 .spines.jumble .spine.found { transform: translateY(-22px) rotate(0deg); }
+
+/* ---------- help ---------- */
+.help-card { background: var(--card); border-radius: 22px; box-shadow: var(--shadow-s, 0 2px 10px rgba(59,31,43,.06)); overflow: hidden; transition: box-shadow .3s; }
+.help-card.open { box-shadow: var(--shadow-m); }
+.help-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; font-weight: 600; font-size: 15px; }
+.help-head mark, .help-steps mark { background: var(--pink-soft); color: inherit; border-radius: 4px; padding: 0 1px; }
+.help-emoji { width: 38px; height: 38px; border-radius: 13px; background: var(--pink-faint); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.help-chev { color: var(--muted-2); transform: rotate(-90deg); transition: transform .35s var(--spring); display: flex; }
+.help-chev svg { width: 18px; height: 18px; }
+.help-card.open .help-chev { transform: rotate(90deg); }
+.help-body { padding: 2px 16px 16px; display: flex; flex-direction: column; gap: 14px; animation: rise .35s var(--ease); }
+.help-phone { position: relative; align-self: center; width: min(54vw, 210px); aspect-ratio: 390 / 844; border-radius: 30px; padding: 7px; background: #3B1F2B; box-shadow: 0 14px 34px rgba(59,31,43,.25); cursor: pointer; }
+.help-phone video { width: 100%; height: 100%; object-fit: cover; border-radius: 24px; background: var(--bg); display: block; }
+.help-replay { position: absolute; inset: 0; margin: auto; width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,.92); color: var(--accent); display: none; align-items: center; justify-content: center; font-size: 22px; box-shadow: 0 6px 18px rgba(0,0,0,.2); padding-left: 4px; }
+.help-card.paused .help-replay { display: flex; }
+.help-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.help-steps li { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; line-height: 1.4; padding: 8px 10px; border-radius: 14px; transition: background .35s, transform .35s var(--spring); }
+.help-steps .n { width: 24px; height: 24px; border-radius: 12px; background: var(--pink-soft); color: var(--accent-dark); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; transition: background .35s, color .35s; }
+.help-steps li.now { background: var(--pink-faint); transform: translateX(3px); }
+.help-steps li.now .n { background: var(--accent); color: #fff; }

@@ -1,6 +1,6 @@
 // Shelfie service worker: makes the app open instantly and work offline.
 // Bump VERSION whenever you publish changes so phones pick up the new files.
-const VERSION = 'shelfie-v1.3.0';
+const VERSION = 'shelfie-v1.4.0';
 const SHELL = [
   './',
   './css/app.css',
@@ -34,7 +34,7 @@ const SHELL = [
   './js/views/library.js',
   './js/views/love.js',
   './js/views/notes.js',
-  './js/views/partner.js', './js/views/wishlist.js',
+  './js/views/partner.js', './js/views/wishlist.js', './js/views/help.js', './js/help-data.js',
   './js/views/places.js',
   './js/views/shelf.js',
   './js/views/swipe.js',
@@ -57,6 +57,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // help videos: let Safari stream them straight from the network (it needs byte ranges)
+  if (url.pathname.includes('/media/') || req.headers.has('range')) return;
   // fonts: cache first
   if (url.host === 'fonts.googleapis.com' || url.host === 'fonts.gstatic.com') {
     e.respondWith(caches.open('shelfie-fonts').then(async (c) => {

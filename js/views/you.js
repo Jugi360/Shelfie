@@ -103,6 +103,7 @@ export function render() {
         <button class="menu-item" data-act="name"><span class="mi">${icon.you}</span>Your name<span class="mr">${esc(s.name || 'Add')}</span></button>
         <button class="menu-item" data-act="goal"><span class="mi">${icon.chart}</span>Yearly goal<span class="mr">${s.goal} books</span></button>
         <button class="menu-item" data-act="reward"><span class="mi">${icon.gift}</span>Book reward<span class="mr">every ${s.rewardEvery}</span></button>
+        <button class="menu-item" data-go="/help" style="width:100%;text-align:left"><span class="mi">💡</span><span class="grow">Help &amp; how-tos</span><span class="mr">Watch how</span></button>
         <div class="menu-item"><span class="mi">${icon.heart}</span><span class="grow">Little love notes</span>${toggle('loveNotes', s.loveNotes)}</div>
         <div class="menu-item"><span class="mi">${icon.sparkle}</span><span class="grow">Vibrations</span>${toggle('haptics', s.haptics)}</div>
         <div class="menu-item"><span class="mi">♪</span><span class="grow">Sounds</span>${toggle('sounds', s.sounds)}</div>

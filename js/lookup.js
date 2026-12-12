@@ -67,7 +67,9 @@ function fromGoogle(item) {
 }
 
 async function google(isbn) {
-  const j = await getJSON('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn);
+  if (!googleOK()) return null;
+  let j;
+  try { j = await getJSON('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn); } catch (e) { const m = String(e.message).match(/HTTP (\d+)/); googleFailed(m ? +m[1] : 0); throw e; }
   if (!j.items || !j.items.length) return null;
   const b = fromGoogle(j.items[0]);
   b.isbn = isbn;
@@ -115,6 +117,74 @@ export async function lookupISBN(isbn) {
   return out;
 }
 
+// ---------- Open Library search: the backup when Google says no (its free daily allowance runs out) ----------
+let googleDownUntil = 0;
+const googleOK = () => Date.now() > googleDownUntil;
+function googleFailed(status) { if (status === 429 || status === 403 || status === 0) googleDownUntil = Date.now() + 15 * 60e3; }
+const OL_FIELDS = 'key,title,subtitle,author_name,isbn,cover_i,number_of_pages_median,first_publish_year,subject,publisher,language,edition_count';
+function fromOL(d) {
+  const isbns = d.isbn || [];
+  const isbn = isbns.find((x) => x.length === 13 && x.startsWith('978')) || isbns.find((x) => x.length === 13) || '';
+  return {
+    isbn,
+    title: d.title || 'Untitled',
+    subtitle: d.subtitle || '',
+    authors: d.author_name || [],
+    pages: d.number_of_pages_median || 0,
+    publisher: (d.publisher || [])[0] || '',
+    year: d.first_publish_year ? String(d.first_publish_year) : '',
+    description: '',
+    categories: (d.subject || []).slice(0, 3),
+    coverUrl: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-L.jpg' : '',
+    language: (d.language || [])[0] || '',
+    _ed: d.edition_count || 0,
+  };
+}
+async function olSearch(query, { max = 15, signal } = {}) {
+  let params = '';
+  const a = query.match(/inauthor:"([^"]+)"/i), sub = query.match(/subject:"([^"]+)"/i), isb = query.match(/isbn:(\d+)/i);
+  if (a) params = 'author=' + encodeURIComponent(a[1]) + '&sort=rating';
+  else if (sub) params = 'subject=' + encodeURIComponent(sub[1].toLowerCase()) + '&sort=rating';
+  else if (isb) params = 'isbn=' + isb[1];
+  const one = async (ps) => {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+    if (signal) signal.addEventListener('abort', () => ctl.abort(), { once: true });
+    try {
+      const r = await fetch('https://openlibrary.org/search.json?' + ps + '&limit=' + max + '&fields=' + OL_FIELDS, { signal: ctl.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return ((await r.json()).docs || []).map(fromOL);
+    } finally { clearTimeout(t); }
+  };
+  if (params) return one(params);
+  // typed words: titles starting with what she typed come first (so "pictu" finds "The Picture of…"), then everything else
+  const q = query.trim();
+  const [byTitle, byAll] = await Promise.allSettled([one('title=' + encodeURIComponent(q) + '*'), one('q=' + encodeURIComponent(q))]);
+  if (byTitle.status === 'rejected' && byAll.status === 'rejected') throw byAll.reason;
+  // rank: title starts with what she typed > author matches > popular (lots of editions) > has a cover
+  const n = (x) => String(x || '').toLowerCase().replace(/^(the|a|an) /, '');
+  const qn = n(q);
+  const score = (b) => (n(b.title).startsWith(qn) ? 4 : n(b.title).includes(qn) ? 2 : 0) + (b.authors.some((a) => n(a).includes(qn)) ? 3 : 0)
+    + Math.min(4, Math.log10((b._ed || 0) + 1) * 1.6) + (b.coverUrl ? 1.5 : 0);
+  return [...(byTitle.value || []), ...(byAll.value || [])].sort((x, y) => score(y) - score(x));
+}
+async function googleSearch(url, signal) {
+  if (!googleOK()) throw new Error('google resting');
+  let r;
+  try { r = await fetch(url, { signal }); } catch (e) { if (e.name === 'AbortError') throw e; googleFailed(0); throw e; }
+  if (!r.ok) { googleFailed(r.status); throw new Error('HTTP ' + r.status); }
+  const j = await r.json();
+  return (j.items || []).map(fromGoogle);
+}
+// Google first (better descriptions); Open Library if Google fails or finds nothing.
+async function anySearch(query, gUrl, { max, signal }) {
+  let list = [];
+  try { list = await googleSearch(gUrl, signal); } catch (e) { if (e.name === 'AbortError') throw e; }
+  if (!list.length) list = await olSearch(query, { max, signal });
+  return list;
+}
+const dedupe = (list) => { const seen = new Set(); return list.filter((b) => { const k = b.title.toLowerCase().replace(/^(the|a|an) /, '').split(/[:/(]/)[0].trim() + '|' + (b.authors[0] || '').toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); };
+const withCovers = (b) => { b.coverCandidates = [b.coverUrl, b.isbn ? openLibraryCoverURL(b.isbn) : ''].filter(Boolean); return b; };
+
 const FIELDS = '&fields=items(id,volumeInfo(title,subtitle,authors,pageCount,publishedDate,description,categories,imageLinks,industryIdentifiers,language,averageRating,ratingsCount))';
 const cache = new Map();
 // Live suggestions while typing. Cancels the previous request when a new letter is typed.
@@ -124,23 +194,16 @@ export async function suggestBooks(query, { signal, max = 10, raw = false } = {}
   const key = (raw ? 'r:' : 'q:') + q.toLowerCase() + ':' + max;
   if (cache.has(key)) return cache.get(key);
   const url = 'https://www.googleapis.com/books/v1/volumes?printType=books&orderBy=relevance&maxResults=' + max + '&q=' + encodeURIComponent(q) + FIELDS;
-  const r = await fetch(url, { signal });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const j = await r.json();
-  const seen = new Set();
-  const out = (j.items || []).map(fromGoogle).filter((b) => {
-    const k = b.title.toLowerCase() + '|' + (b.authors[0] || '').toLowerCase();
-    if (seen.has(k)) return false; seen.add(k); return true;
-  }).map((b) => { b.coverCandidates = [b.coverUrl].filter(Boolean); return b; });
+  const out = dedupe(await anySearch(q, url, { max, signal })).map(withCovers);
   cache.set(key, out);
   if (cache.size > 200) cache.delete(cache.keys().next().value);
   return out;
 }
 
 export async function searchBooks(query) {
-  const q = encodeURIComponent(query.trim());
-  const j = await getJSON('https://www.googleapis.com/books/v1/volumes?maxResults=15&printType=books&q=' + q);
-  return (j.items || []).map(fromGoogle).map((b) => { b.coverCandidates = [b.coverUrl].filter(Boolean); return b; });
+  const q = query.trim();
+  const url = 'https://www.googleapis.com/books/v1/volumes?maxResults=15&printType=books&q=' + encodeURIComponent(q);
+  return dedupe(await anySearch(q, url, { max: 15 })).map(withCovers);
 }
 
 // Download a cover so it works offline and so we can read its colours.

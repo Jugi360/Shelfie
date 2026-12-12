@@ -269,7 +269,7 @@ async function pingOpened() {
   if (!me || me.role !== 'owner' || !sharing || !sharing.notify_open) return;
   if (Date.now() - lastPing < 30 * 60 * 1000) return;
   lastPing = Date.now();
-  try { const c = await client(); await c.functions.invoke('notify', { body: { type: 'opened' } }); } catch (e) { /* notifications are a bonus */ }
+  try { const c = await client(); await c.functions.invoke('Notify', { body: { type: 'opened' } }); } catch (e) { /* notifications are a bonus */ }
 }
 
 // ================= HIS SIDE (viewer) =================
@@ -325,7 +325,7 @@ export async function sendLoveNow(text) {
   const c = await client();
   const { error } = await c.from('love').insert({ kind: 'now', text: t.slice(0, 500) });
   if (error) throw friendly(error);
-  c.functions.invoke('notify', { body: { type: 'love' } }).catch(() => {});
+  c.functions.invoke('Notify', { body: { type: 'love' } }).catch(() => {});
   await loadLove(); emit();
 }
 export async function addPoolNote(text) {
@@ -389,7 +389,7 @@ export async function enablePush() {
   const c = await client();
   const { error } = await c.from('push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: 'endpoint' });
   if (error) throw friendly(error);
-  c.functions.invoke('notify', { body: { type: 'test' } }).catch(() => {});
+  c.functions.invoke('Notify', { body: { type: 'test' } }).catch(() => {});
   emit();
 }
 export async function disablePush() {

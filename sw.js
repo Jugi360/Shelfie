@@ -1,6 +1,6 @@
 // Shelfie service worker: makes the app open instantly and work offline.
 // Bump VERSION whenever you publish changes so phones pick up the new files.
-const VERSION = 'shelfie-v1.0.0';
+const VERSION = 'shelfie-v1.2.0';
 const SHELL = [
   './',
   './css/app.css',
@@ -12,6 +12,9 @@ const SHELL = [
   './index.html',
   './js/app.js',
   './js/backup.js',
+  './js/cloud-docs.js',
+  './js/cloud-ui.js',
+  './js/cloud.js',
   './js/covers.js',
   './js/db.js',
   './js/feel.js',
@@ -31,12 +34,14 @@ const SHELL = [
   './js/views/library.js',
   './js/views/love.js',
   './js/views/notes.js',
+  './js/views/partner.js', './js/views/wishlist.js',
   './js/views/places.js',
   './js/views/shelf.js',
   './js/views/swipe.js',
   './js/views/welcome.js',
   './js/views/you.js',
   './manifest.webmanifest',
+  './vendor/supabase.min.js',
   './vendor/zxing.min.js',
 ];
 
@@ -71,4 +76,25 @@ self.addEventListener('fetch', (e) => {
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('./index.html')))
   );
+});
+
+// ---------- phone notifications ----------
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Shelfie', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Shelfie', {
+    body: d.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag: d.tag || 'shelfie', renotify: true,
+    data: { url: d.url || './' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) {
+      if (c.url.startsWith(self.registration.scope)) { c.postMessage({ type: 'open', url }); return c.focus(); }
+    }
+    return self.clients.openWindow(url);
+  }));
 });

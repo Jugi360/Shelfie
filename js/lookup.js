@@ -115,6 +115,28 @@ export async function lookupISBN(isbn) {
   return out;
 }
 
+const FIELDS = '&fields=items(id,volumeInfo(title,subtitle,authors,pageCount,publishedDate,description,categories,imageLinks,industryIdentifiers,language,averageRating,ratingsCount))';
+const cache = new Map();
+// Live suggestions while typing. Cancels the previous request when a new letter is typed.
+export async function suggestBooks(query, { signal, max = 10, raw = false } = {}) {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const key = (raw ? 'r:' : 'q:') + q.toLowerCase() + ':' + max;
+  if (cache.has(key)) return cache.get(key);
+  const url = 'https://www.googleapis.com/books/v1/volumes?printType=books&orderBy=relevance&maxResults=' + max + '&q=' + encodeURIComponent(q) + FIELDS;
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  const seen = new Set();
+  const out = (j.items || []).map(fromGoogle).filter((b) => {
+    const k = b.title.toLowerCase() + '|' + (b.authors[0] || '').toLowerCase();
+    if (seen.has(k)) return false; seen.add(k); return true;
+  }).map((b) => { b.coverCandidates = [b.coverUrl].filter(Boolean); return b; });
+  cache.set(key, out);
+  if (cache.size > 200) cache.delete(cache.keys().next().value);
+  return out;
+}
+
 export async function searchBooks(query) {
   const q = encodeURIComponent(query.trim());
   const j = await getJSON('https://www.googleapis.com/books/v1/volumes?maxResults=15&printType=books&q=' + q);

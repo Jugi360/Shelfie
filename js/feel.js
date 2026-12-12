@@ -2,8 +2,9 @@
 import { state } from './store.js';
 
 // ---------- haptics ----------
-// Android: the Vibration API. iPhone (iOS 18+): Safari blocks vibration for websites, but toggling a
-// hidden native switch gives a light system tap. It only works inside a real tap, which is when we call it.
+// Android: the Vibration API. iPhone: Safari has no vibration for websites. On iOS 17.4–26.4, toggling a hidden
+// native switch gives a light system tap (only inside a real tap). Apple closed that trick in iOS 26.5, so on newer
+// iPhones this quietly does nothing — real vibrations need an App Store version of Shelfie.
 let iosSwitch = null;
 function ensureSwitch() {
   if (iosSwitch) return iosSwitch;
@@ -142,4 +143,30 @@ export function showLove(msg, at) {
   requestAnimationFrame(() => el.classList.add('show'));
   setTimeout(() => { el.classList.remove('show'); el.classList.add('hide'); }, 3200);
   setTimeout(() => el.remove(), 3900);
+}
+
+// A "send now" note from Dziugas: a big card in the middle of the screen, hearts and a little confetti.
+// Resolves when she taps it away (or after a while), so several notes show one after another.
+export function showLoveNow(text, from = 'Dziugas') {
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'love-now';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-label', 'Note from ' + from);
+    const safe = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    wrap.innerHTML = `<div class="love-now-card"><div class="love-now-env">💌</div><div class="love-now-from">A note from ${safe(from)}</div><p class="love-now-text">${safe(text)}</p><button type="button" class="btn">Aww 🥰</button></div>`;
+    document.body.appendChild(wrap);
+    requestAnimationFrame(() => wrap.classList.add('show'));
+    sound('done');
+    setTimeout(() => confetti(0.6, { x: innerWidth / 2, y: innerHeight * 0.42 }), 350);
+    let done = false;
+    const close = () => {
+      if (done) return; done = true;
+      haptic('light');
+      wrap.classList.remove('show');
+      setTimeout(() => { wrap.remove(); resolve(); }, 420);
+    };
+    wrap.addEventListener('click', close);
+    setTimeout(close, 15000);
+  });
 }

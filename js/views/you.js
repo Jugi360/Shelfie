@@ -3,6 +3,7 @@ import { esc, icon, progressRing, promptSheet, confirmSheet, toast, plural, open
 import { haptic, showLove, confetti } from '../feel.js';
 import { rewardSheet } from '../sheets.js';
 import { go } from '../app.js';
+import { cloudCardHTML, cloudActions } from '../cloud-ui.js';
 
 export const tab = 'you';
 let heartTaps = 0, heartTimer = 0;
@@ -75,6 +76,8 @@ export function render() {
       <span class="grow"><b class="small">Read ${s.rewardEvery}, get a book from ${esc(s.rewardFrom)}</b><br><span class="tiny muted">${s.rewardProgress || 0} of ${s.rewardEvery} so far · ${plural(s.rewardsEarned || 0, 'book')} earned</span></span>
       <span class="link">Edit</span></button>
 
+    <section class="section">${cloudCardHTML()}</section>
+
     <section class="section"><div class="stat-grid">
       <div class="stat"><b>${fin.length}</b><span>books finished in ${y}</span></div>
       <div class="stat"><b>${pagesYear.toLocaleString()}</b><span>pages read in ${y}</span></div>
@@ -116,6 +119,7 @@ export function render() {
 }
 
 export const actions = {
+  ...cloudActions,
   name: async () => { const v = await promptSheet({ title: 'What should Shelfie call you?', value: state.settings.name, label: 'Your name', yes: 'Save' }); if (v !== null) { state.settings.name = v; commit(); } },
   goal: async () => { const v = await promptSheet({ title: `Books to read in ${new Date().getFullYear()}`, value: String(state.settings.goal), type: 'number', label: 'Yearly goal', yes: 'Set goal' }); const n = parseInt(v, 10); if (n > 0 && n < 1000) { state.settings.goal = n; commit(); toast('Goal set — you\'ve got this ✨'); } },
   reward: () => {

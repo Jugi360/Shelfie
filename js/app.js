@@ -14,11 +14,15 @@ import * as Shelf from './views/shelf.js';
 import * as Swipe from './views/swipe.js';
 import * as Love from './views/love.js';
 import * as Welcome from './views/welcome.js';
+import * as Partner from './views/partner.js';
+import * as Wishlist from './views/wishlist.js';
+import { initCloud, onCloud, cloud } from './cloud.js';
+import './cloud-ui.js';
 
 const routes = [
   [/^\/?$/, Home], [/^\/home$/, Home], [/^\/library$/, Library], [/^\/book\/([\w-]+)$/, Book],
   [/^\/notes$/, Notes], [/^\/you$/, You], [/^\/collection\/([\w-]+)$/, Collection], [/^\/shelf\/([\w-]+)$/, Shelf],
-  [/^\/swipe$/, Swipe], [/^\/love$/, Love], [/^\/welcome$/, Welcome],
+  [/^\/swipe$/, Swipe], [/^\/love$/, Love], [/^\/welcome$/, Welcome], [/^\/partner$/, Partner], [/^\/wishlist$/, Wishlist],
 ];
 
 const view = () => $('#view');
@@ -50,6 +54,8 @@ export function back(fallback = '/home') {
 function render(anim) {
   const r = parse();
   if (!state.settings.onboarded && r.mod !== Welcome) { history.replaceState({ i: 0 }, '', '#/welcome'); return render('fade'); }
+  // Dziugas's phone only shows her shelf (view only) and the love notes
+  if (isViewer() && r.mod !== Partner && r.mod !== Love && r.mod !== Welcome) { history.replaceState({ i: navIndex }, '', '#/partner' + (r.query.love ? '?love=1' : '')); return render(anim); }
   const old = current && current.el;
   const el = document.createElement('div');
   el.className = 'screen' + (r.mod.noTabs ? ' no-tabs' : '');
@@ -157,15 +163,34 @@ function wire(el) {
   });
 }
 
+const isViewer = () => state.settings.cloudRole === 'viewer';
+let shellRole = null;
 function setTab(tab, hide) {
+  if (shellRole !== (isViewer() ? 'viewer' : 'owner')) shell();
   const bar = $('.tabbar');
   bar.classList.toggle('away', !!hide);
   for (const b of bar.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
 }
 
 function shell() {
-  document.getElementById('app').innerHTML = `
-    <main id="view"></main>
+  shellRole = isViewer() ? 'viewer' : 'owner';
+  const existing = document.getElementById('view');
+  if (shellRole === 'viewer') {
+    const nav = `<nav class="tabbar" aria-label="Main">
+      <button class="tab" data-tab="partner" data-nav="/partner">${icon.books}<span>Her shelf</span></button>
+      <button class="tab-scan" data-nav="/partner?love=1" aria-label="Send love">${icon.heartFill}</button>
+      <button class="tab" data-tab="love" data-nav="/love">${icon.heart}<span>Love notes</span></button>
+    </nav>`;
+    if (existing) { document.querySelector('.tabbar').outerHTML = nav; } else document.getElementById('app').innerHTML = `<main id="view"></main>${nav}`;
+    wireTabbar();
+    return;
+  }
+  if (existing) { document.querySelector('.tabbar').outerHTML = ownerNav(); wireTabbar(); return; }
+  document.getElementById('app').innerHTML = `<main id="view"></main>${ownerNav()}`;
+  wireTabbar();
+}
+function ownerNav() {
+  return `
     <nav class="tabbar" aria-label="Main">
       <button class="tab" data-tab="home" data-nav="/home">${icon.home}<span>Home</span></button>
       <button class="tab" data-tab="library" data-nav="/library">${icon.books}<span>Library</span></button>
@@ -173,12 +198,15 @@ function shell() {
       <button class="tab" data-tab="notes" data-nav="/notes">${icon.note}<span>Notes</span></button>
       <button class="tab" data-tab="you" data-nav="/you">${icon.you}<span>You</span></button>
     </nav>`;
+}
+function wireTabbar() {
   $('.tabbar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-nav],[data-scan]');
     if (!b) return;
     haptic('select');
     if (b.hasAttribute('data-scan')) { openScanner({ mode: 'add' }); return; }
     const path = b.dataset.nav;
+    if (path === '/partner?love=1' && current && current.mod === Partner) { current.el.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => current.el.querySelector('[data-love]')?.focus(), 350); return; }
     if (current && ('/' + current.path.replace(/^\//, '')).startsWith(path)) { current.el.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     go(path, { anim: 'fade' });
   });
@@ -187,7 +215,7 @@ function shell() {
 async function boot() {
   await load();
   shell();
-  history.replaceState({ i: 0 }, '', location.hash || '#/home');
+  history.replaceState({ i: 0 }, '', location.hash || (isViewer() ? '#/partner' : '#/home'));
   window.addEventListener('popstate', (e) => {
     closeAllSheets();
     closeScanner();
@@ -199,10 +227,14 @@ async function boot() {
   subscribe(refresh);
   // love notes + a gentle tap feel on everything you can press
   document.addEventListener('click', (e) => {
-    if (e.target.closest('button, a, [data-act], [data-go], .tab, [role=tab]')) maybeLove(e);
+    if (!isViewer() && e.target.closest('button, a, [data-act], [data-go], .tab, [role=tab]')) maybeLove(e);
   }, true);
   render('fade');
   finishCoverWork();
+  onCloud(() => { if (current && current.mod === Welcome && state.settings.onboarded) go(isViewer() ? '/partner' : '/home', { replace: true, anim: 'fade' }); else { setTab(current && current.mod.tab, current && current.mod.noTabs); refresh(); } });
+  initCloud();
+  // a tap on a notification opens the right screen
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'open' && e.data.url) { const h = e.data.url.split('#')[1]; if (h) go(h, { anim: 'fade' }); } });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').then((reg) => {
       reg.addEventListener('updatefound', () => {

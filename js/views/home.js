@@ -71,7 +71,8 @@ export function render() {
     </section>
     <section class="section">
       <div class="section-head"><h2>My shelves</h2></div>
-      <div class="chips wrap">${shelfCounts().map((c) => `<button class="chip ${c.tone || 'white'}" data-go="/library?f=${encodeURIComponent(c.key)}" data-anim="fade">${esc(c.label)} <span class="count">${c.count}</span></button>`).join('')}</div>
+      <div class="chips wrap">${shelfCounts().map((c) => `<button class="chip ${c.tone || 'white'}" data-go="${c.key === 'status:wishlist' ? '/wishlist' : '/library?f=' + encodeURIComponent(c.key)}" data-anim="${c.key === 'status:wishlist' ? 'push' : 'fade'}">${esc(c.label)} <span class="count">${c.count}</span></button>`).join('')}</div>
+      <button class="card row gap pressable mt" data-go="/wishlist" style="width:100%;text-align:left"><span style="font-size:28px">🎁</span><span class="grow"><b>Wishlist</b><br><span class="small muted">Search any book &amp; get picks you'll love</span></span>${icon.search.replace('<svg', '<svg style="width:22px;height:22px;color:var(--accent)"')}</button>
     </section>` : ''}
   </div>`;
 }

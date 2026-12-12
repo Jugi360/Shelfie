@@ -44,6 +44,7 @@ function booksHTML() {
     <div class="row between mt"><span class="small muted" data-count>${plural(list.length, 'book')}${list.length !== total ? ` of ${total}` : ''}</span><button class="link" data-act="sort">${esc(SORTS.find((s) => s[0] === sort)[1])} ▾</button></div>
     <div class="grid mt-s" data-grid>${gridHTML(list)}</div>
     ${!total ? `<div class="empty"><h3>No books yet</h3><p class="muted small">Scan one to get started.</p><button class="btn" data-act="scan">${icon.scan}<span>Scan a book</span></button></div>` : ''}
+    ${filter === 'status:wishlist' ? `<button class="btn block mt" data-go="/wishlist">${icon.search}<span>Search books for my wishlist</span></button>` : ''}
     ${total ? `<div class="row gap mt"><button class="btn ghost grow small" data-act="search">${icon.search}<span>Find online</span></button><button class="btn ghost grow small" data-act="bulk">${icon.layers}<span>Scan lots</span></button></div>` : ''}`;
 }
 function gridHTML(list) {

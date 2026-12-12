@@ -54,8 +54,11 @@ const listeners = new Set();
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
 let saveTimer = null;
+let commitHook = null;
+export function setCommitHook(fn) { commitHook = fn; }
 export function commit(opts = {}) {
   state.updatedAt = Date.now();
+  if (commitHook) { try { commitHook(); } catch (e) {} }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => kvSet('state', state).catch((e) => console.warn('save failed', e)), 250);
   if (!opts.silent) listeners.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });

@@ -2,6 +2,7 @@ import { state, commit } from '../store.js';
 import { icon, openSheet } from '../ui.js';
 import { haptic, confetti, showLove } from '../feel.js';
 import { go } from '../app.js';
+import { signInSheet } from '../cloud-ui.js';
 
 export const noTabs = true;
 export const refresh = false;
@@ -18,11 +19,13 @@ export function render() {
       <label class="field"><span>How many books this year? (your goal)</span><input name="goal" type="number" inputmode="numeric" min="1" max="999" value="24"></label>
       <button class="btn block" type="submit">Let's go ✨</button>
     </form>
+    <button class="link" data-signin>Already use Shelfie, or here to see someone's? Sign in</button>
     ${isIOS() && !isStandalone() ? `<div class="install-hint" style="text-align:left">${icon.share}<span><b>Do this first:</b> tap <b>Share</b> → <b>Add to Home Screen</b>, then open Shelfie from its icon. (Books added here in Safari stay in Safari — the Home Screen app keeps its own library.)</span></div>` : ''}
   </div>`;
 }
 
 export function mount(ctx) {
+  ctx.el.querySelector('[data-signin]').onclick = () => { haptic('tap'); signInSheet({ onDone: (me) => go(me.role === 'viewer' ? '/partner' : '/home', { replace: true, anim: 'fade' }) }); };
   ctx.el.querySelector('[data-f]').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);

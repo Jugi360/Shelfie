@@ -7,8 +7,27 @@ import { photoGet } from './db.js';
 
 const busy = new Set();
 
+// A book added from a search can arrive without its blurb or page count — fill those in quietly by ISBN.
+const filling = new Set();
+async function fillDetails(id) {
+  const b = state.books[id];
+  if (!b || !b.isbn || filling.has(id) || (b.description && b.pages) || Date.now() - (b.addedAt || 0) > 2 * 86400e3) return; // only new books, so old libraries don't fire off hundreds of lookups
+  filling.add(id);
+  try {
+    const d = await lookupISBN(b.isbn);
+    const now = state.books[id];
+    if (!d || !now) return;
+    const patch = {};
+    if (!now.description && d.description) patch.description = d.description;
+    if (!now.pages && d.pages) patch.pages = d.pages;
+    if (!(now.categories || []).length && (d.categories || []).length) patch.categories = d.categories;
+    if (Object.keys(patch).length) updateBook(id, patch, { silent: true });
+  } catch (e) { /* offline: try again next time */ } finally { filling.delete(id); }
+}
+
 export async function processCover(id) {
   const b = state.books[id];
+  fillDetails(id);
   if (!b || busy.has(id)) return;
   busy.add(id);
   try {

@@ -105,7 +105,6 @@ export function render() {
         <button class="menu-item" data-act="reward"><span class="mi">${icon.gift}</span>Book reward<span class="mr">every ${s.rewardEvery}</span></button>
         <button class="menu-item" data-go="/help" style="width:100%;text-align:left"><span class="mi">💡</span><span class="grow">Help &amp; how-tos</span><span class="mr">Watch how</span></button>
         <div class="menu-item"><span class="mi">${icon.heart}</span><span class="grow">Little love notes</span>${toggle('loveNotes', s.loveNotes)}</div>
-        <div class="menu-item"><span class="mi">${icon.sparkle}</span><span class="grow">Vibrations</span>${toggle('haptics', s.haptics)}</div>
         <div class="menu-item"><span class="mi">♪</span><span class="grow">Sounds</span>${toggle('sounds', s.sounds)}</div>
         <button class="menu-item" data-go="/library?seg=places" data-anim="fade"><span class="mi">${icon.pin}</span>Rooms &amp; shelves<span class="mr">${Object.keys(state.shelves).length}</span></button>
         <button class="menu-item" data-go="/library?seg=collections" data-anim="fade"><span class="mi">${icon.layers}</span>Collections<span class="mr">${Object.keys(state.collections).length}</span></button>
@@ -133,7 +132,7 @@ export const actions = {
       <button class="btn" type="submit">Save</button></form>`, { label: 'Book reward' });
     sh.body.querySelector('[data-f]').onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); s.rewardEvery = Math.max(1, Math.min(50, parseInt(fd.get('n'), 10) || 3)); s.rewardFrom = String(fd.get('from')).trim() || 'Dziugas'; s.rewardProgress = Math.max(0, parseInt(fd.get('p'), 10) || 0); commit(); sh.close(); };
   },
-  toggle: (el) => { const k = el.dataset.k; state.settings[k] = !state.settings[k]; commit(); if (k === 'haptics' && state.settings.haptics) haptic('success'); if (k === 'loveNotes' && state.settings.loveNotes) showLove('Yay, love notes are back 💕'); },
+  toggle: (el) => { const k = el.dataset.k; state.settings[k] = !state.settings[k]; commit(); if (k === 'loveNotes' && state.settings.loveNotes) showLove('Yay, love notes are back 💕'); },
   heart: (el) => {
     heartTaps++; clearTimeout(heartTimer); heartTimer = setTimeout(() => { heartTaps = 0; }, 1500);
     el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 300 });

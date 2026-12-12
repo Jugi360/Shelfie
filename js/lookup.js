@@ -30,6 +30,11 @@ export function normaliseISBN(raw) {
   return null;
 }
 
+// Shelfie's own Google Books key (locked to jugi360.github.io and the Books API), so search
+// doesn't depend on Google's shared free allowance that everyone else uses up.
+const GKEY = 'AIzaSyCIpc1LlMwQogqt9lFtsDtW1f0spWlv6IE';
+const gk = (url) => url + (url.includes('?') ? '&' : '?') + 'country=IE&key=' + GKEY;
+
 async function getJSON(url, ms = 9000) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
@@ -63,13 +68,14 @@ function fromGoogle(item) {
     categories: v.categories || [],
     coverUrl: googleCover(v.imageLinks),
     language: v.language || '',
+    _ed: v.ratingsCount || 0,
   };
 }
 
 async function google(isbn) {
   if (!googleOK()) return null;
   let j;
-  try { j = await getJSON('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn); } catch (e) { const m = String(e.message).match(/HTTP (\d+)/); googleFailed(m ? +m[1] : 0); throw e; }
+  try { j = await getJSON(gk('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn)); } catch (e) { const m = String(e.message).match(/HTTP (\d+)/); googleFailed(m ? +m[1] : 0); throw e; }
   if (!j.items || !j.items.length) return null;
   const b = fromGoogle(j.items[0]);
   b.isbn = isbn;
@@ -160,12 +166,15 @@ async function olSearch(query, { max = 15, signal } = {}) {
   const q = query.trim();
   const [byTitle, byAll] = await Promise.allSettled([one('title=' + encodeURIComponent(q) + '*'), one('q=' + encodeURIComponent(q))]);
   if (byTitle.status === 'rejected' && byAll.status === 'rejected') throw byAll.reason;
-  // rank: title starts with what she typed > author matches > popular (lots of editions) > has a cover
+  return rank([...(byTitle.value || []), ...(byAll.value || [])], q);
+}
+// best first: title starts with what she typed > author matches > popular (editions / ratings) > has a cover
+function rank(list, q) {
   const n = (x) => String(x || '').toLowerCase().replace(/^(the|a|an) /, '');
   const qn = n(q);
   const score = (b) => (n(b.title).startsWith(qn) ? 4 : n(b.title).includes(qn) ? 2 : 0) + (b.authors.some((a) => n(a).includes(qn)) ? 3 : 0)
-    + Math.min(4, Math.log10((b._ed || 0) + 1) * 1.6) + (b.coverUrl ? 1.5 : 0);
-  return [...(byTitle.value || []), ...(byAll.value || [])].sort((x, y) => score(y) - score(x));
+    + Math.min(4, Math.log10((b._ed || 0) + 1) * 1.6) + (b.coverUrl ? 1.5 : 0) + (b.description ? 0.5 : 0);
+  return list.map((b, i) => ({ b, s: score(b) - i * 0.01 })).sort((x, y) => y.s - x.s).map((x) => x.b);
 }
 async function googleSearch(url, signal) {
   if (!googleOK()) throw new Error('google resting');
@@ -177,10 +186,22 @@ async function googleSearch(url, signal) {
 }
 // Google first (better descriptions); Open Library if Google fails or finds nothing.
 async function anySearch(query, gUrl, { max, signal }) {
-  let list = [];
-  try { list = await googleSearch(gUrl, signal); } catch (e) { if (e.name === 'AbortError') throw e; }
-  if (!list.length) list = await olSearch(query, { max, signal });
-  return list;
+  const plain = !/(inauthor|subject|isbn):/i.test(query);
+  if (!plain) {
+    let list = [];
+    try { list = await googleSearch(gk(gUrl), signal); } catch (e) { if (e.name === 'AbortError') throw e; }
+    return list.length ? list : olSearch(query, { max, signal });
+  }
+  // typed words: ask both at once — Google has the blurbs, Open Library is better with half-typed words
+  const [g, o] = await Promise.allSettled([googleSearch(gk(gUrl), signal), olSearch(query, { max, signal })]);
+  if (signal && signal.aborted) throw new DOMException('aborted', 'AbortError');
+  const gl = g.status === 'fulfilled' ? g.value : [], ol = o.status === 'fulfilled' ? o.value : [];
+  if (!gl.length && !ol.length && g.status === 'rejected' && o.status === 'rejected') throw o.reason;
+  // when both have the same book, keep Google's (it has the blurb) but borrow Open Library's popularity
+  const key = (b) => b.title.toLowerCase().replace(/^(the|a|an) /, '').split(/[:/(]/)[0].trim() + '|' + (b.authors[0] || '').toLowerCase().replace(/[^a-z]/g, '').slice(-8);
+  const gBy = new Map(); for (const b of gl) if (!gBy.has(key(b))) gBy.set(key(b), b);
+  for (const b of ol) { const m = gBy.get(key(b)); if (m) { m._ed = Math.max(m._ed, b._ed); if (!b.description) b.description = m.description; if (!b.pages) b.pages = m.pages; if (!m.coverUrl) m.coverUrl = b.coverUrl; } }
+  return rank([...gl, ...ol], query.trim());
 }
 const dedupe = (list) => { const seen = new Set(); return list.filter((b) => { const k = b.title.toLowerCase().replace(/^(the|a|an) /, '').split(/[:/(]/)[0].trim() + '|' + (b.authors[0] || '').toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); };
 const withCovers = (b) => { b.coverCandidates = [b.coverUrl, b.isbn ? openLibraryCoverURL(b.isbn) : ''].filter(Boolean); return b; };

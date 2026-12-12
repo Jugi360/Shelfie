@@ -21,8 +21,11 @@ function ensureSwitch() {
   return label;
 }
 const PATTERNS = { light: [8], tap: [10], medium: [18], success: [12, 60, 22], heavy: [30], select: [6], warn: [20, 40, 20] };
+// Vibrations are switched off: iPhones no longer let websites vibrate, so the setting was removed.
+// Every place that used to vibrate still calls haptic(), so it's easy to bring back in an App Store version.
+const HAPTICS_ON = false;
 export function haptic(kind = 'tap') {
-  if (!state.settings.haptics) return;
+  if (!HAPTICS_ON) return;
   try {
     if (navigator.vibrate && !/iPhone|iPad|iPod/.test(navigator.userAgent)) { navigator.vibrate(PATTERNS[kind] || PATTERNS.tap); return; }
     const sw = ensureSwitch();

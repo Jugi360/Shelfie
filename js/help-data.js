@@ -87,6 +87,6 @@ export const HELP = [
     words: 'backup restore file export new phone save',
     steps: ['On the You page, scroll to Settings.', 'Tap “Save a backup copy” to save a file with everything in it.', 'On a new phone, tap “Restore from a backup” and pick that file.'] },
   { id: 'settings', group: 'settings', emoji: '🔔', title: 'Sounds, love notes and the Home Screen', go: '/you',
-    words: 'sound vibration haptics settings turn off love notes install home screen app icon',
-    steps: ['On the You page, scroll to Settings.', 'Switch sounds, vibrations or little love notes on or off.', 'Tap “Add Shelfie to Home Screen” to see how to put it on your phone like an app.'] },
+    words: 'sound settings turn off love notes install home screen app icon',
+    steps: ['On the You page, scroll to Settings.', 'Switch sounds or little love notes on or off.', 'Tap “Add Shelfie to Home Screen” to see how to put it on your phone like an app.'] },
 ];

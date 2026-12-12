@@ -62,7 +62,7 @@ export function render(ctx) {
       <div class="list mt">${notes.slice(0, 3).map((n) => noteHTML(n, false)).join('')}</div></section>
 
     <section class="section"><div class="section-head"><h2>Where it lives</h2></div>
-      ${place ? `<button class="where pressable" data-go="/shelf/${place.shelf.id}?find=${b.id}"><span class="pin">${icon.pin}</span><span class="grow"><b class="small">${esc([place.room && place.room.name, place.bookcase && place.bookcase.name].filter(Boolean).join(' · '))}</b><br><span class="small muted">${esc(place.shelf.name)} · ${ordinal(place.index + 1)} from left</span></span><span class="chip pink">Find it</span></button>
+      ${place ? `<button class="where pressable" data-go="/shelf/${place.shelf.id}?find=${b.id}"><span class="pin">${icon.pin}</span><span class="grow"><b class="small">${esc([place.room && place.room.name, place.bookcase && place.bookcase.name].filter(Boolean).join(' · '))}</b><br><span class="small muted">${esc(place.shelf.name)} · ${place.shelf.loose ? 'somewhere on here' : place.stack ? (place.stack.size === 1 ? `lying on its side, ${ordinal(place.index + 1)} from left` : `in the stack ${ordinal(place.index + 1)} from left · ${place.stack.fromTop === 1 ? 'on top' : ordinal(place.stack.fromTop) + ' from the top'}`) : ordinal(place.index + 1) + ' from left'}</span></span><span class="chip pink">Find it</span></button>
         <button class="link" data-act="place">Move to another shelf</button>`
       : `<button class="where pressable" data-act="place"><span class="pin">${icon.pin}</span><span class="grow"><b class="small">Not on a shelf yet</b><br><span class="small muted">Tell Shelfie where it lives at home</span></span><span class="chip white">Choose</span></button>`}
     </section>

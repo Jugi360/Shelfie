@@ -1,4 +1,5 @@
 // Dziugas's view: her library, read-only, with the wishlist first — plus sending love.
+import { unitsOf } from '../store.js';
 import { cloud, loadPartner, sendLoveNow } from '../cloud.js';
 import { esc, icon, openSheet, toast, progressRing, timeAgo, fmtDate, stars, plural } from '../ui.js';
 import { haptic, confetti } from '../feel.js';
@@ -75,7 +76,9 @@ export function render(ctx) {
 
     ${shared('notes') && p.notes.length ? `<section class="section"><div class="section-head"><h2>✍️ Her notes</h2></div><div class="list">${p.notes.slice(0, 30).map((n) => `<div class="note"><span class="nk"><span class="k-${esc(n.kind)}">${n.kind === 'quote' ? 'Quote' : n.kind === 'photo' ? 'Page photo' : 'Thought'}${n.page ? ' · p. ' + n.page : ''}</span><span class="muted" style="font-weight:500;text-transform:none;letter-spacing:0">${fmtDate(n.createdAt)}</span></span>${n.text ? (n.kind === 'quote' ? `<blockquote>“${esc(n.text)}”</blockquote>` : `<span class="nt">${esc(n.text)}</span>`) : '<span class="nt muted">📷 A page photo (stays on her phone)</span>'}<span class="nbook">${esc(n.book)}</span></div>`).join('')}</div></section>` : ''}
 
-    ${shared('shelves') && p.shelves.length ? `<section class="section"><div class="section-head"><h2>📍 Where her books live</h2></div><div class="stack">${p.shelves.map((r) => `<div class="room"><h3>${esc(r.name)}</h3>${r.cases.map((c) => `<div class="case"><b class="small">${esc(c.name)}</b>${c.shelves.map((s) => `<div class="stack" style="gap:6px"><span class="tiny muted">${esc(s.name)} · ${plural(s.books.length, 'book')}</span><div class="spines" style="min-height:90px;border-bottom-width:8px">${s.books.map((b) => `<span class="spine" style="width:${Math.max(14, Math.min(30, 12 + (b.pages || 250) / 32))}px;height:${70 + (b.title.length * 7) % 22}px;background:${esc((b.tint && b.tint.soft) || '#F9D9E3')}"><span>${esc(b.title)}</span></span>`).join('')}</div></div>`).join('')}</div>`).join('')}</div>`).join('')}</div></section>` : ''}
+    ${shared('shelves') && p.shelves.length ? `<section class="section"><div class="section-head"><h2>📍 Where her books live</h2></div><div class="stack">${p.shelves.map((r) => `<div class="room"><h3>${esc(r.name)}</h3>${r.cases.map((c) => `<div class="case"><b class="small">${esc(c.name)}</b>${c.shelves.map((s) => `<div class="stack" style="gap:6px"><span class="tiny muted">${esc(s.name)} · ${plural(s.books.length, 'book')}</span><div class="spines" style="min-height:90px;border-bottom-width:8px">${unitsOf(s.books, (b) => b.stack).map((u) => u.sid
+  ? `<span class="pile">${[...u.ids].reverse().map((b) => `<span class="flat" style="width:${62 + (b.title.length * 5) % 14}px;height:${Math.max(12, Math.min(22, 11 + (b.pages || 250) / 45))}px;background:${esc((b.tint && b.tint.soft) || '#F9D9E3')}"><span>${esc(b.title)}</span></span>`).join('')}</span>`
+  : u.ids.map((b) => `<span class="spine" style="width:${Math.max(14, Math.min(30, 12 + (b.pages || 250) / 32))}px;height:${70 + (b.title.length * 7) % 22}px;background:${esc((b.tint && b.tint.soft) || '#F9D9E3')}"><span>${esc(b.title)}</span></span>`).join('')).join('')}</div></div>`).join('')}</div>`).join('')}</div>`).join('')}</div></section>` : ''}
 
     <section class="section"><div class="section-head"><h2>Settings</h2></div>
       <div class="menu-list">

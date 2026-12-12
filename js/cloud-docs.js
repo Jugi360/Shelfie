@@ -42,7 +42,7 @@ export function buildDocs() {
     cases: Object.values(state.cases).filter((c) => c.roomId === r.id).sort((a, b) => a.createdAt - b.createdAt).map((c) => ({
       name: c.name,
       shelves: Object.values(state.shelves).filter((s) => s.caseId === c.id).sort((a, b) => a.createdAt - b.createdAt).map((s) => ({
-        name: s.name, books: (s.bookIds || []).map((id) => state.books[id]).filter(Boolean).map((b) => ({ id: b.id, title: b.title, tint: tintOf(b), pages: b.pages || 0 })),
+        name: s.name, loose: !!s.loose, books: (s.bookIds || []).map((id) => state.books[id]).filter(Boolean).map((b) => ({ id: b.id, title: b.title, tint: tintOf(b), pages: b.pages || 0, stack: (s.stacks || {})[b.id] || null })),
       })),
     })),
   }));

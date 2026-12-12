@@ -308,7 +308,7 @@ export function shelfPath(shelfId) {
   return { shelf: s, bookcase: c, room: r };
 }
 export function placeBookOnShelf(bookId, shelfId, index) {
-  for (const s of Object.values(state.shelves)) s.bookIds = (s.bookIds || []).filter((x) => x !== bookId);
+  for (const s of Object.values(state.shelves)) { s.bookIds = (s.bookIds || []).filter((x) => x !== bookId); if (s.stacks && s.stacks[bookId]) { delete s.stacks[bookId]; tidyStacks(s); } }
   const s = state.shelves[shelfId];
   if (!s) return;
   if (index == null || index > s.bookIds.length) s.bookIds.push(bookId); else s.bookIds.splice(index, 0, bookId);
@@ -316,8 +316,79 @@ export function placeBookOnShelf(bookId, shelfId, index) {
   if (b) { b.shelfId = shelfId; b.placeX = null; }
   commit();
 }
+// ---------- stacks: books lying flat in a pile on a shelf ----------
+// shelf.stacks maps bookId -> stackId. Books in one stack sit next to each other in shelf.bookIds,
+// bottom book first. Anything else on the shelf stands up as normal.
+export function unitsOf(ids, sidOf) {
+  const out = [];
+  for (const id of ids) {
+    const sid = sidOf(id);
+    const last = out[out.length - 1];
+    if (sid && last && last.sid === sid) last.ids.push(id);
+    else out.push({ sid: sid || null, ids: [id] });
+  }
+  return out;
+}
+export function shelfUnits(shelf) { const st = shelf.stacks || {}; return unitsOf(shelf.bookIds || [], (id) => st[id]); }
+export function tidyStacks(shelf) {
+  const st = shelf.stacks || (shelf.stacks = {});
+  for (const id of Object.keys(st)) if (!(shelf.bookIds || []).includes(id)) delete st[id];
+  const seen = new Set();
+  for (const u of shelfUnits(shelf)) {
+    if (!u.sid) continue;
+    if (seen.has(u.sid)) { const n = uid(); for (const id of u.ids) st[id] = n; } // split piles get their own id
+    seen.add(u.sid);
+  }
+}
+// ids: top first (the order she taps them in)
+export function makeStack(shelfId, idsTopFirst) {
+  const s = state.shelves[shelfId]; if (!s || !idsTopFirst.length) return;
+  const bottomFirst = [...idsTopFirst].reverse();
+  const at = Math.min(...bottomFirst.map((id) => s.bookIds.indexOf(id)).filter((i) => i >= 0));
+  const rest = s.bookIds.filter((id) => !bottomFirst.includes(id));
+  const before = s.bookIds.slice(0, at).filter((id) => !bottomFirst.includes(id)).length;
+  rest.splice(before, 0, ...bottomFirst);
+  s.bookIds = rest;
+  const st = s.stacks || (s.stacks = {});
+  const sid = uid();
+  for (const id of bottomFirst) { st[id] = sid; const b = state.books[id]; if (b) { b.shelfId = shelfId; b.placeX = null; } }
+  tidyStacks(s); commit();
+}
+export function unstack(shelfId, sid) {
+  const s = state.shelves[shelfId]; if (!s || !s.stacks) return;
+  for (const [id, v] of Object.entries(s.stacks)) if (v === sid) delete s.stacks[id];
+  commit();
+}
+export function setStackOrder(shelfId, sid, idsTopFirst) {
+  const s = state.shelves[shelfId]; if (!s) return;
+  const bottomFirst = [...idsTopFirst].reverse();
+  const at = s.bookIds.findIndex((id) => (s.stacks || {})[id] === sid);
+  const rest = s.bookIds.filter((id) => !bottomFirst.includes(id));
+  const before = s.bookIds.slice(0, at).filter((id) => !bottomFirst.includes(id)).length;
+  rest.splice(before, 0, ...bottomFirst);
+  s.bookIds = rest; commit();
+}
+export function addToStack(shelfId, sid, bookId) {
+  const s = state.shelves[shelfId]; if (!s) return;
+  for (const o of Object.values(state.shelves)) if (o.id !== shelfId && o.bookIds.includes(bookId)) { o.bookIds = o.bookIds.filter((x) => x !== bookId); if (o.stacks) delete o.stacks[bookId]; }
+  s.bookIds = s.bookIds.filter((x) => x !== bookId);
+  const last = s.bookIds.reduce((a, id, i) => ((s.stacks || {})[id] === sid ? i : a), -1);
+  s.bookIds.splice(last + 1, 0, bookId);
+  (s.stacks || (s.stacks = {}))[bookId] = sid;
+  const b = state.books[bookId]; if (b) { b.shelfId = shelfId; b.placeX = null; }
+  commit();
+}
+export function standUp(shelfId, bookId) {
+  const s = state.shelves[shelfId]; if (!s || !s.stacks) return;
+  const sid = s.stacks[bookId]; delete s.stacks[bookId];
+  // move it just to the right of its old pile
+  s.bookIds = s.bookIds.filter((x) => x !== bookId);
+  const last = s.bookIds.reduce((a, id, i) => (s.stacks[id] === sid ? i : a), -1);
+  s.bookIds.splice(last + 1, 0, bookId);
+  tidyStacks(s); commit();
+}
 export function removeFromShelf(bookId) {
-  for (const s of Object.values(state.shelves)) s.bookIds = (s.bookIds || []).filter((x) => x !== bookId);
+  for (const s of Object.values(state.shelves)) { s.bookIds = (s.bookIds || []).filter((x) => x !== bookId); if (s.stacks && s.stacks[bookId]) { delete s.stacks[bookId]; tidyStacks(s); } }
   const b = state.books[bookId]; if (b) { b.shelfId = null; b.placeX = null; }
   commit();
 }
@@ -338,8 +409,11 @@ export function deleteShelf(id, silent) {
 export function bookPlace(bookId) {
   const b = state.books[bookId]; if (!b || !b.shelfId) return null;
   const p = shelfPath(b.shelfId); if (!p) return null;
-  const idx = p.shelf.bookIds.indexOf(bookId);
-  return Object.assign(p, { index: idx, count: p.shelf.bookIds.length });
+  const units = shelfUnits(p.shelf);
+  const ui = units.findIndex((u) => u.ids.includes(bookId));
+  const u = units[ui] || { ids: [bookId] };
+  const stack = u.sid ? { fromTop: u.ids.length - u.ids.indexOf(bookId), size: u.ids.length } : null;
+  return Object.assign(p, { index: ui, count: units.length, books: p.shelf.bookIds.length, stack });
 }
 
 // ---------- stats ----------

@@ -34,6 +34,20 @@ It's a **web app (PWA)**. It installs onto an iPhone's Home Screen and runs like
 - **Love notes:** on the **You** page, tap the little ♥ at the bottom ("made with ♥ by Dziugas") **5 times quickly**. That opens the secret editor, where you can add, edit or delete messages and set how often they appear (default: about 1 in 15 taps).
 - **The book deal:** You → *Book reward*. Set how many books earn a gift and who buys it.
 
+## New in 1.7 💗
+
+- **The anniversary welcome:** a little film ("Hi Austeja… happy anniversary, my love"), then "Welcome to Shelfie — made by the one and only Dziugas", then a tour. It plays **once**.
+  - To arm it: on her phone, go to **You**, tap the ♥ at the bottom **5 times**, scroll to **Developer** → **Reset to welcome**. Shelfie asks you to close it; the next time it's opened, the film plays.
+  - **Preview the welcome now** plays it without using up the "once".
+- **Collections switcher:** tap the title (My Shelf ▾) or the little Books / LPS / Sonny Angels bubbles. Shelfie always opens on Books.
+- **LPS (Generation 7, Series 3–6, 427 pets)** and **Sonny Angels (116 series, 734 angels)**: series pages with grey "still to find" pets, Animals / Characters view, favourites (the ♥ on any pet she has), wishlist, search by name or number, quick "Tick" mode for a whole box, duplicates counter, confetti and series progress.
+- **Scanning a figure:** the camera compares the photo with every figure **on the phone** (free, no account). The first scan downloads the figure finder once (about 9 MB) — do it on Wi-Fi. LPS can also be found by the number on the collector card.
+- **Face-out shelves:** a shelf can have covers facing out, books standing behind each other (tap the shelf to peek) and whole sets standing spine-out in between.
+- **His phone:** Dziugas sees her LPS and Sonny Angels (read only) under "Her little collections", including her favourites and her figure wishlist as gift ideas. This follows her "Collections" sharing switch.
+- Love notes only pop up on the books side, never in LPS / Sonny Angels.
+
+Picture credits: LPS pictures from the LPS Merch database (lpsmerch.com); Sonny Angel pictures from the official Sonny Angel website. Used privately for this gift.
+
 ## What's inside
 
 | Feature | Where |

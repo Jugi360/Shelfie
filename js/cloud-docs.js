@@ -1,5 +1,6 @@
 // Turns her library into separate pieces, so each piece can be shared with Dziugas (or kept private) on its own.
 // Photos stay on her phone; covers travel as their web address.
+import { figsForSharing } from './figs-data.js';
 import { state, books, finishedInYear, streak, pagesByDay, authorsOf, collectionProgress, readingNow, upNext } from './store.js';
 
 const coverOf = (b) => (b.coverUrl && /^https:/.test(b.coverUrl) ? b.coverUrl : '');
@@ -52,6 +53,9 @@ export function buildDocs() {
     return { name: c.name, kind: c.kind, total: c.total, color: c.color, completed: !!c.completedAt, read: p.read, owned: p.owned,
       items: p.books.map((b) => ({ no: b.collectionNo, title: b.title, state: b.status === 'read' || b.readCount ? 'read' : b.status === 'reading' ? 'reading' : b.status === 'wishlist' ? 'wish' : 'owned' })) };
   });
+
+  // her LPS and Sonny Angel ticks ride along with the collections (same sharing switch)
+  try { docs.collections.push({ name: '__figs__', figs: figsForSharing() }); } catch (e) {}
 
   const fin = finishedInYear(y);
   const rated = all.filter((b) => b.rating);

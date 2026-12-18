@@ -7,6 +7,7 @@ import { cloudCardHTML, cloudActions } from '../cloud-ui.js';
 
 export const tab = 'you';
 let heartTaps = 0, heartTimer = 0;
+const filmSeen = () => { try { return localStorage.getItem('shelfie-intro') === 'done'; } catch (e) { return false; } };
 
 function longestStreak() {
   const days = Object.keys(pagesByDay()).sort();
@@ -104,6 +105,9 @@ export function render() {
         <button class="menu-item" data-act="goal"><span class="mi">${icon.chart}</span>Yearly goal<span class="mr">${s.goal} books</span></button>
         <button class="menu-item" data-act="reward"><span class="mi">${icon.gift}</span>Book reward<span class="mr">every ${s.rewardEvery}</span></button>
         <button class="menu-item" data-go="/help" style="width:100%;text-align:left"><span class="mi">💡</span><span class="grow">Help &amp; how-tos</span><span class="mr">Watch how</span></button>
+        ${filmSeen() ? `<button class="menu-item" data-go="/intro?preview=1" data-anim="space" style="width:100%;text-align:left"><span class="mi">💗</span><span class="grow">Our anniversary film</span><span class="mr">Watch again</span></button>` : ''}
+        <button class="menu-item" data-go="/figs/lps" data-anim="space" style="width:100%;text-align:left"><span class="mi"><img src="./icons/lps.png" alt="" style="width:26px;height:26px;object-fit:contain"></span><span class="grow">My LPS</span><span class="mr">${Object.keys(((state.figs || {}).lps || {}).own || {}).length} pets</span></button>
+        <button class="menu-item" data-go="/figs/sa" data-anim="space" style="width:100%;text-align:left"><span class="mi"><img src="./icons/sa.png" alt="" style="width:26px;height:26px;object-fit:contain"></span><span class="grow">My Sonny Angels</span><span class="mr">${Object.keys(((state.figs || {}).sa || {}).own || {}).length} angels</span></button>
         <div class="menu-item"><span class="mi">${icon.heart}</span><span class="grow">Little love notes</span>${toggle('loveNotes', s.loveNotes)}</div>
         <div class="menu-item"><span class="mi">♪</span><span class="grow">Sounds</span>${toggle('sounds', s.sounds)}</div>
         <button class="menu-item" data-go="/library?seg=places" data-anim="fade"><span class="mi">${icon.pin}</span>Rooms &amp; shelves<span class="mr">${Object.keys(state.shelves).length}</span></button>

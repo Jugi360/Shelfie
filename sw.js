@@ -1,6 +1,6 @@
 // Shelfie service worker: makes the app open instantly and work offline.
 // Bump VERSION whenever you publish changes so phones pick up the new files.
-const VERSION = 'shelfie-v1.6.0';
+const VERSION = 'shelfie-v1.7.0';
 const SHELL = [
   './',
   './css/app.css',
@@ -40,17 +40,32 @@ const SHELL = [
   './js/views/swipe.js',
   './js/views/welcome.js',
   './js/views/you.js',
+  './js/views/figs.js', './js/views/intro.js', './js/figs-data.js', './js/figscan.js', './js/match.js', './js/space.js',
+  './css/figs.css', './icons/lps.png', './icons/sa.png', './data/lps.json', './data/sa.json',
   './manifest.webmanifest',
   './vendor/supabase.min.js',
   './vendor/zxing.min.js',
 ];
+
+// caches that survive app updates: fonts, the figure finder (about 9 MB, downloaded once) and figure pictures
+const KEEP = ['shelfie-fonts', 'shelfie-finder', 'shelfie-figimg'];
+const FIG_HOSTS = ['blogger.googleusercontent.com', 'wsrv.nl', 'www.sonnyangel.com'];
+function cacheFirst(e, name, req) {
+  e.respondWith(caches.open(name).then(async (c) => {
+    const hit = await c.match(req);
+    if (hit) return hit;
+    const res = await fetch(req);
+    if (res.ok || res.type === 'opaque') c.put(req, res.clone()).catch(() => {});
+    return res;
+  }));
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== 'shelfie-fonts').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && !KEEP.includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -70,7 +85,10 @@ self.addEventListener('fetch', (e) => {
     }));
     return;
   }
+  if (FIG_HOSTS.includes(url.host)) { cacheFirst(e, 'shelfie-figimg', req); return; }
   if (url.origin !== location.origin) return; // book look-ups and covers go straight to the network
+  // the figure finder (model + fingerprints) is kept across updates; the fingerprint address carries a version
+  if (/\/vendor\/(mobilenet\/|tf\.min\.js)/.test(url.pathname) || /\/data\/.+\.idx$/.test(url.pathname)) { cacheFirst(e, 'shelfie-finder', req); return; }
   // the app itself: network first (so updates arrive), fall back to the saved copy when offline
   e.respondWith(
     fetch(req).then((res) => {

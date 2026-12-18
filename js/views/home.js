@@ -3,6 +3,7 @@ import { esc, icon, coverHTML, bookTint, greeting, timeAgo, progressRing, makeSo
 import { updatePageSheet, pickNext, queueSheet, rewardSheet } from '../sheets.js';
 import { openScanner } from '../scanner.js';
 import { go } from '../app.js';
+import { spacePills } from '../space.js';
 
 export const tab = 'home';
 
@@ -44,9 +45,10 @@ export function render() {
   const empty = !Object.keys(state.books).length;
   return `<div class="stagger">
     <header class="top">
-      <div><div class="hello">${greeting()}${s.name ? ', ' + esc(s.name) : ''} ${st > 1 ? `· ${icon.flame.replace('<svg', '<svg style="width:13px;height:13px;vertical-align:-2px;color:#E8743B"')} ${st}-day streak` : ''}</div><h1>My Shelf</h1></div>
+      <div><div class="hello">${greeting()}${s.name ? ', ' + esc(s.name) : ''} ${st > 1 ? `· ${icon.flame.replace('<svg', '<svg style="width:13px;height:13px;vertical-align:-2px;color:#E8743B"')} ${st}-day streak` : ''}</div><button class="space-title" data-act="space" aria-label="Switch collection"><h1>My Shelf</h1><span class="chev">${icon.back}</span></button></div>
       <div class="row" style="gap:8px"><button class="icon-btn" data-go="/help" aria-label="Help" style="font-size:19px;font-weight:700;color:var(--accent)">?</button><button class="icon-btn accent" data-act="scan" aria-label="Scan a book">${icon.scan}</button></div>
     </header>
+    ${spacePills('books')}
     ${empty ? `<div class="card empty">
         <svg class="em-ill" viewBox="0 0 120 90" aria-hidden="true"><rect x="10" y="80" width="100" height="6" rx="3" fill="#C93C74"/><rect x="22" y="28" width="18" height="52" rx="4" fill="#F4B6C8"/><rect x="43" y="18" width="18" height="62" rx="4" fill="#C9B8EE"/><rect x="64" y="34" width="15" height="46" rx="4" fill="#A9D4C2"/><rect x="84" y="24" width="16" height="56" rx="4" fill="#F7D9A8" transform="rotate(12 84 80)"/></svg>
         <h3>Your shelf is empty… for now</h3><p class="muted small">Scan the barcode on the back of any book to add it. Start with the one you're reading!</p>
@@ -83,6 +85,7 @@ export function mount(ctx) {
 }
 
 export const actions = {
+  space: () => import('../space.js').then((m) => m.spaceSheet()),
   page: (el) => updatePageSheet(el.dataset.id),
   scan: () => openScanner({ mode: 'add' }),
   pick: () => pickNext(),

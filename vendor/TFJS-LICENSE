@@ -1,0 +1,2 @@
+TensorFlow.js (vendor/tf.min.js) and the MobileNet V2 feature-vector model (vendor/mobilenet/) are by Google, released under the Apache License 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

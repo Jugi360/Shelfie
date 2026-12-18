@@ -1,4 +1,5 @@
 // Dziugas's view: her library, read-only, with the wishlist first — plus sending love.
+import { KINDS, catalogue, loadCatalogue, setViewerSource } from '../figs-data.js';
 import { unitsOf } from '../store.js';
 import { cloud, loadPartner, sendLoveNow } from '../cloud.js';
 import { esc, icon, openSheet, toast, progressRing, timeAgo, fmtDate, stars, plural } from '../ui.js';
@@ -66,7 +67,9 @@ export function render(ctx) {
     <section class="section"><div class="section-head"><h2>📚 Her books</h2></div>
       ${shared('books') ? booksHTML(p.books) : locked('book list')}</section>
 
-    ${shared('collections') && p.collections.length ? `<section class="section"><div class="section-head"><h2>🧩 Collections</h2></div><div class="list">${p.collections.map((c) => {
+    ${figsSection(p)}
+
+    ${shared('collections') && bookColls(p).length ? `<section class="section"><div class="section-head"><h2>🧩 Collections</h2></div><div class="list">${bookColls(p).map((c) => {
       const byNo = new Map(c.items.filter((x) => x.no).map((x) => [x.no, x.state]));
       return `<div class="card stack" style="gap:10px;background:${esc(c.color)}"><div class="row between"><b>${esc(c.name)}</b><span class="tiny" style="font-weight:700">${c.read}/${c.total} read${c.completed ? ' 🏆' : ''}</span></div>
         <div class="ptiles">${Array.from({ length: Math.min(c.total, 120) }, (_, i) => `<i class="${byNo.get(i + 1) || ''}">${i + 1}</i>`).join('')}</div></div>`;
@@ -88,6 +91,23 @@ export function render(ctx) {
         <button class="menu-item" data-act="signout"><span class="mi">${icon.you}</span>Sign out<span class="mr">${esc(cloud.email)}</span></button>
       </div></section>
   </div>`;
+}
+
+// her LPS and Sonny Angels (shared inside "collections")
+const bookColls = (p) => (p.collections || []).filter((c) => c.name !== '__figs__');
+export function partnerFigs() { const p = cloud.partner || {}; const e = (p.collections || []).find((c) => c.name === '__figs__'); return e && e.figs; }
+setViewerSource((kind) => { const f = partnerFigs(); const k = f && f[kind]; return k ? { own: k.own || {}, wish: k.wish || {}, fav: k.fav || {} } : null; });
+function figsSection(p) {
+  if (!shared('collections')) return '';
+  const f = partnerFigs();
+  const card = (kind) => {
+    const K = KINDS[kind]; const d = (f && f[kind]) || { own: {}, wish: {}, fav: {} };
+    const c = catalogue(kind);
+    const total = c ? c.items.length : 0, have = Object.keys(d.own || {}).length, wish = Object.keys(d.wish || {}).length, fav = Object.keys(d.fav || {}).length;
+    return `<button class="pfig pressable" data-go="/figs/${kind}" style="--ft:${K.tint}"><img src="${K.icon}" alt=""><span class="grow" style="text-align:left"><b>${esc(K.title)}</b><br><span class="small muted">${have}${total ? ' of ' + total : ''} collected${fav ? ' · ' + fav + ' ♥' : ''}</span>${wish ? `<br><span class="tiny" style="color:var(--accent);font-weight:700">🎁 ${plural(wish, 'gift idea')} on her wishlist</span>` : ''}</span><span class="chev-r">${icon.back}</span></button>`;
+  };
+  if (!catalogue('lps') || !catalogue('sa')) Promise.all([loadCatalogue('lps'), loadCatalogue('sa')]).then(() => import('../app.js').then((m) => m.rerender())).catch(() => {});
+  return `<section class="section"><div class="section-head"><h2>🐾 Her little collections</h2></div><div class="stack">${card('lps')}${card('sa')}</div></section>`;
 }
 
 function booksHTML(list) {

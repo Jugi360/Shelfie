@@ -17,6 +17,10 @@ import * as Welcome from './views/welcome.js';
 import * as Partner from './views/partner.js';
 import * as Wishlist from './views/wishlist.js';
 import * as Help from './views/help.js';
+import * as Figs from './views/figs.js';
+import * as Intro from './views/intro.js';
+import { openFigScanner } from './figscan.js';
+import { KINDS } from './figs-data.js';
 import { initCloud, onCloud, cloud } from './cloud.js';
 import './cloud-ui.js';
 
@@ -24,6 +28,7 @@ const routes = [
   [/^\/?$/, Home], [/^\/home$/, Home], [/^\/library$/, Library], [/^\/book\/([\w-]+)$/, Book],
   [/^\/notes$/, Notes], [/^\/you$/, You], [/^\/collection\/([\w-]+)$/, Collection], [/^\/shelf\/([\w-]+)$/, Shelf],
   [/^\/swipe$/, Swipe], [/^\/love$/, Love], [/^\/welcome$/, Welcome], [/^\/partner$/, Partner], [/^\/wishlist$/, Wishlist], [/^\/help$/, Help],
+  [/^\/figs\/(lps|sa)(?:\/([a-z]+))?(?:\/([^/?]+))?$/, Figs], [/^\/intro$/, Intro],
 ];
 
 const view = () => $('#view');
@@ -56,8 +61,9 @@ function render(anim) {
   const r = parse();
   if (!state.settings.onboarded && r.mod !== Welcome) { history.replaceState({ i: 0 }, '', '#/welcome'); return render('fade'); }
   // Dziugas's phone only shows her shelf (view only) and the love notes
-  if (isViewer() && r.mod !== Partner && r.mod !== Love && r.mod !== Welcome) { history.replaceState({ i: navIndex }, '', '#/partner' + (r.query.love ? '?love=1' : '')); return render(anim); }
+  if (isViewer() && r.mod !== Partner && r.mod !== Love && r.mod !== Welcome && r.mod !== Figs) { history.replaceState({ i: navIndex }, '', '#/partner' + (r.query.love ? '?love=1' : '')); return render(anim); }
   const old = current && current.el;
+  if (current && current.mod === Intro && r.mod !== Intro) { Intro.unmountIntro(); document.body.classList.remove('intro-on'); }
   const el = document.createElement('div');
   el.className = 'screen' + (r.mod.noTabs ? ' no-tabs' : '');
   const ctx = { params: r.params, query: r.query, el };
@@ -73,12 +79,14 @@ function render(anim) {
   if (a === 'push') { el.classList.add(flipFrom ? 'enter-fade' : 'enter-push'); old && old.classList.add('leave-push'); }
   else if (a === 'pop') { el.classList.add('enter-pop'); old && old.classList.add('leave-pop'); }
   else if (a === 'fade') { el.classList.add('enter-fade'); old && old.classList.add('leave-fade'); }
+  else if (a === 'space') { el.classList.add('enter-space'); old && old.classList.add('leave-space'); }
   view().appendChild(el);
-  if (old) setTimeout(() => old.remove(), swiped ? 340 : a ? 460 : 0);
+  if (old) setTimeout(() => old.remove(), swiped ? 340 : a === 'space' ? 620 : a ? 460 : 0);
   current = { mod: r.mod, params: r.params, query: r.query, el, path: r.path, ctx };
   wire(el);
   r.mod.mount && r.mod.mount(ctx);
   hydratePhotos(el);
+  space = r.mod === Figs && !isViewer() ? r.params[0] : 'books';
   setTab(r.mod.tab, r.mod.noTabs);
   setTimeout(() => { flipFrom = null; }, 50);
 }
@@ -168,8 +176,9 @@ function wire(el) {
 
 const isViewer = () => state.settings.cloudRole === 'viewer';
 let shellRole = null;
+let space = 'books', shellSpace = 'books';
 function setTab(tab, hide) {
-  if (shellRole !== (isViewer() ? 'viewer' : 'owner')) shell();
+  if (shellRole !== (isViewer() ? 'viewer' : 'owner') || shellSpace !== space) shell();
   const bar = $('.tabbar');
   bar.classList.toggle('away', !!hide);
   for (const b of bar.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
@@ -177,6 +186,7 @@ function setTab(tab, hide) {
 
 function shell() {
   shellRole = isViewer() ? 'viewer' : 'owner';
+  shellSpace = space;
   const existing = document.getElementById('view');
   if (shellRole === 'viewer') {
     const nav = `<nav class="tabbar" aria-label="Main">
@@ -193,6 +203,17 @@ function shell() {
   wireTabbar();
 }
 function ownerNav() {
+  if (space !== 'books') {
+    const k = space, K = KINDS[k];
+    return `
+    <nav class="tabbar fig-tabbar" aria-label="Main" style="--ft:${K.tint}">
+      <button class="tab" data-tab="fhome" data-nav="/figs/${k}"><img class="tab-fig" src="${K.icon}" alt=""><span>${k === 'lps' ? 'LPS' : 'Angels'}</span></button>
+      <button class="tab" data-tab="fbrowse" data-nav="/figs/${k}/all">${icon.grid}<span>Browse</span></button>
+      <button class="tab-scan" data-scan aria-label="Scan">${icon.camera}</button>
+      <button class="tab" data-tab="fwish" data-nav="/figs/${k}/wish">${icon.gift}<span>Wishlist</span></button>
+      <button class="tab" data-tab="books" data-nav="/home" data-space-go>${icon.books}<span>Books</span></button>
+    </nav>`;
+  }
   return `
     <nav class="tabbar" aria-label="Main">
       <button class="tab" data-tab="home" data-nav="/home">${icon.home}<span>Home</span></button>
@@ -207,10 +228,12 @@ function wireTabbar() {
     const b = e.target.closest('[data-nav],[data-scan]');
     if (!b) return;
     haptic('select');
-    if (b.hasAttribute('data-scan')) { openScanner({ mode: 'add' }); return; }
+    if (b.hasAttribute('data-scan')) { if (space !== 'books') openFigScanner(space, { group: current && current.mod === Figs && current.params[1] === 'g' ? current.params[2] : null }); else openScanner({ mode: 'add' }); return; }
     const path = b.dataset.nav;
+    if (b.hasAttribute('data-space-go')) { go(path, { anim: 'space' }); return; }
     if (path === '/partner?love=1' && current && current.mod === Partner) { current.el.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => current.el.querySelector('[data-love]')?.focus(), 350); return; }
-    if (current && ('/' + current.path.replace(/^\//, '')).startsWith(path)) { current.el.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    const cp = current ? '/' + current.path.replace(/^\//, '').split('?')[0] : '';
+    if (current && (cp === path || (!path.startsWith('/figs') && cp.startsWith(path)))) { current.el.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     go(path, { anim: 'fade' });
   });
 }
@@ -281,6 +304,10 @@ async function boot() {
   shell();
   wireSwipe();
   history.replaceState({ i: 0 }, '', location.hash || (isViewer() ? '#/partner' : '#/home'));
+  // the anniversary welcome plays once, the next time the app opens after Dziugas resets it
+  if (Intro.introPending() && !isViewer() && state.settings.onboarded) history.replaceState({ i: 0 }, '', '#/intro');
+  // Shelfie always opens on Books
+  else if (/^#\/figs\//.test(location.hash)) history.replaceState({ i: 0 }, '', '#/home');
   window.addEventListener('popstate', (e) => {
     closeAllSheets();
     closeScanner();
@@ -292,6 +319,8 @@ async function boot() {
   subscribe(refresh);
   // love notes + a gentle tap feel on everything you can press
   document.addEventListener('click', (e) => {
+    // love notes belong to the books side only — not the LPS / Sonny Angel pages, the camera or the welcome film
+    if (space !== 'books' || /^#\/(figs|intro)/.test(location.hash) || document.body.classList.contains('intro-on') || e.target.closest('.space-row, .space-pill, .space-title, [data-space-go]')) return;
     if (!isViewer() && e.target.closest('button, a, [data-act], [data-go], .tab, [role=tab]')) maybeLove(e);
   }, true);
   render('fade');

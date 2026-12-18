@@ -97,6 +97,7 @@ function findFraction(shelf, b) {
   return 0.5;
 }
 
+export function faceWhere(s, id) { return whereText(s, id); }
 function whereText(s, id) {
   if (s.face) {
     syncSlots(s);

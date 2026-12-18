@@ -1,4 +1,5 @@
 // The camera: barcode scanning (single, continuous, shelf-by-shelf) and guided shelf photos.
+import { wireTorch } from './torch.js';
 import { state, findByISBN, addBook, placeBookOnShelf, shelfPath, book as getBook } from './store.js';
 import { lookupISBN, normaliseISBN, isValidISBN13 } from './lookup.js';
 import { processCover } from './covers.js';
@@ -86,6 +87,7 @@ export async function openScanner(opts = {}) {
 
   const close = () => {
     if (S.stopped) return; S.stopped = true;
+    try { S.torch && S.torch.off(); } catch (e) {}
     try { S.stream && S.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
     window.removeEventListener('deviceorientation', S.orient);
     el.classList.remove('open');
@@ -100,13 +102,9 @@ export async function openScanner(opts = {}) {
 
   try {
     const cam = await startCamera(video);
+    if (S.stopped || !document.body.contains(el)) { cam.stream.getTracks().forEach((t) => t.stop()); return; }
     S.stream = cam.stream; S.track = cam.track;
-    const caps = cam.track.getCapabilities ? cam.track.getCapabilities() : {};
-    if (caps.torch) {
-      const tb = el.querySelector('[data-torch]'); tb.style.visibility = 'visible';
-      let on = false;
-      tb.onclick = async () => { on = !on; haptic('tap'); tb.classList.toggle('on', on); try { await cam.track.applyConstraints({ advanced: [{ torch: on }] }); } catch (e) {} };
-    }
+    S.torch = wireTorch(el.querySelector('[data-torch]'), cam.track);
   } catch (e) {
     const msg = el.querySelector('.scan-msg') || el.querySelector('.scan-bottom');
     const text = e && e.name === 'NotAllowedError' ? 'Shelfie needs the camera to scan. Allow camera access in Settings → Safari → Camera, then try again.' : 'The camera isn\'t available here. You can type the ISBN or search instead.';

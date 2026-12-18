@@ -8,10 +8,43 @@ const HB = 12, SB = 3, GB = 4; // hue bins x saturation bins + grey levels
 export const HIST_LEN = HB * SB + GB;
 
 let tfReady = null, model = null;
+// Preferred: the background worker (keeps the app smooth). Fallback: run on the page.
+let worker = null, workerReady = null, jobId = 0;
+const jobs = new Map();
+function startWorker() {
+  if (workerReady) return workerReady;
+  workerReady = new Promise((res, rej) => {
+    try {
+      worker = new Worker(new URL('./fig-worker.js', import.meta.url));
+    } catch (e) { rej(e); return; }
+    const t = setTimeout(() => rej(new Error('worker timeout')), 90000);
+    worker.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.type === 'ready') { clearTimeout(t); res(m.backend); return; }
+      if (m.type === 'failed') { clearTimeout(t); rej(new Error(m.error)); return; }
+      const j = jobs.get(m.id); if (!j) return; jobs.delete(m.id);
+      if (m.type === 'done') j.res(m.out); else j.rej(new Error(m.error));
+    };
+    worker.onerror = (e) => { clearTimeout(t); rej(e); };
+  });
+  workerReady.catch(() => { try { worker && worker.terminate(); } catch (e) {} worker = null; });
+  return workerReady;
+}
+function workerEmbed(canvases) {
+  const images = canvases.map((c) => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height));
+  return new Promise((res, rej) => { const id = ++jobId; jobs.set(id, { res, rej }); worker.postMessage({ id, images }); });
+}
+let useWorker = typeof Worker !== 'undefined' && !(typeof location !== 'undefined' && /noworker/.test(location.search));
 function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
 }
 export function loadModel(base = '.') {
+  if (useWorker) {
+    return startWorker().catch((e) => { console.warn('figure finder worker unavailable, using the page', e); useWorker = false; workerReady = null; return loadModel(base); });
+  }
+  return loadModelHere(base);
+}
+function loadModelHere(base = '.') {
   if (tfReady) return tfReady;
   tfReady = (async () => {
     if (!window.tf) await loadScript(base + '/vendor/tf.min.js');
@@ -108,7 +141,7 @@ export function colourHist(cut) {
 
 // The shape fingerprint: 1280 numbers from the image model, scaled to length 1.
 export async function embed(canvas) {
-  await loadModel();
+  await loadModelHere();
   const v = tf.tidy(() => {
     const t = tf.browser.fromPixels(canvas).toFloat().div(255).expandDims(0);
     // also look at the mirror image: the figure may face the other way in her photo
@@ -123,7 +156,12 @@ export async function embed(canvas) {
 
 export async function features(src, sw, sh) {
   const cut = cutout(src, sw, sh);
-  const whole = await embed(cut.canvas), head = await embed(cut.head);
+  let whole, head;
+  await loadModel();
+  if (useWorker && worker) {
+    try { [whole, head] = await workerEmbed([cut.canvas, cut.head]); } catch (e) { console.warn('worker embed failed', e); useWorker = false; }
+  }
+  if (!whole) { await loadModelHere(); whole = await embed(cut.canvas); head = await embed(cut.head); }
   const emb = new Float32Array(whole.length * 2); emb.set(whole, 0); emb.set(head, whole.length);
   return { emb, hist: colourHist(cut), cut };
 }

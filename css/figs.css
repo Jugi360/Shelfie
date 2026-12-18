@@ -407,3 +407,4 @@ body.intro-on .tabbar { transform: translateY(120%); }
 .fhero-figs span { background: #fff; border-radius: 50%; padding: 7%; box-shadow: 0 10px 22px rgba(120, 50, 90, .16); overflow: hidden; }
 .fhero-figs.empty-figs span { background: none; box-shadow: none; }
 .fcele-img { background: #fff; border-radius: 50%; padding: 16px; box-shadow: 0 0 0 9px rgba(255, 255, 255, .7), 0 14px 34px rgba(201, 60, 116, .25); box-sizing: border-box; }
+.scan-top .icon-btn.dim { opacity: .55; }

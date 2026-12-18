@@ -1,6 +1,6 @@
 // Shelfie service worker: makes the app open instantly and work offline.
 // Bump VERSION whenever you publish changes so phones pick up the new files.
-const VERSION = 'shelfie-v1.7.2';
+const VERSION = 'shelfie-v1.7.3';
 const SHELL = [
   './',
   './css/app.css',
@@ -40,7 +40,7 @@ const SHELL = [
   './js/views/swipe.js',
   './js/views/welcome.js',
   './js/views/you.js',
-  './js/views/figs.js', './js/views/intro.js', './js/figs-data.js', './js/figscan.js', './js/match.js', './js/space.js',
+  './js/views/figs.js', './js/views/intro.js', './js/figs-data.js', './js/figscan.js', './js/match.js', './js/space.js', './js/fig-worker.js', './js/torch.js',
   './css/figs.css', './icons/lps.png', './icons/sa.png', './data/lps.json', './data/sa.json',
   './manifest.webmanifest',
   './vendor/supabase.min.js',

@@ -4,6 +4,7 @@ import { esc, icon, openSheet, toast, promptSheet, shrinkImage } from './ui.js';
 import { haptic, sound } from './feel.js';
 import { KINDS, catalogue, loadCatalogue, findByNumber, search, figImg, owns, figState } from './figs-data.js';
 import { loadModel, features, unpackIndex, rank, WEIGHTS } from './match.js';
+import { wireTorch } from './torch.js';
 
 let active = null;
 const indexes = {};
@@ -50,19 +51,25 @@ export async function openFigScanner(kind, opts = {}) {
   const status = (html, busy) => { const s = el.querySelector('.fig-status'); s.innerHTML = html || ''; s.classList.toggle('show', !!html); el.classList.toggle('busy', !!busy); };
   const close = () => {
     if (S.stopped) return; S.stopped = true;
+    try { S.torch && S.torch.off(); } catch (e) {}
     try { S.stream && S.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    try { video.srcObject = null; } catch (e) {}
     el.classList.remove('open'); document.body.classList.remove('scanning');
     setTimeout(() => el.remove(), 360); active = null;
   };
   S.close = close;
-  el.querySelector('[data-x]').onclick = () => { haptic('select'); close(); };
+  const xb = el.querySelector('[data-x]');
+  xb.addEventListener('click', (e) => { e.stopPropagation(); haptic('select'); close(); });
+  // a fallback for a busy moment: the close button also reacts as soon as a finger lifts
+  xb.addEventListener('pointerup', (e) => { e.stopPropagation(); close(); });
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (S.stopped) { stream.getTracks().forEach((t) => t.stop()); return; } // closed while the camera was starting
     S.stream = stream; video.srcObject = stream; video.setAttribute('playsinline', ''); await video.play().catch(() => {});
     const track = stream.getVideoTracks()[0];
-    try { const caps = track.getCapabilities ? track.getCapabilities() : {}; if (caps.focusMode && caps.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-      if (caps.torch) { const tb = el.querySelector('[data-torch]'); tb.style.visibility = 'visible'; let on = false; tb.onclick = async () => { on = !on; tb.classList.toggle('on', on); try { await track.applyConstraints({ advanced: [{ torch: on }] }); } catch (e) {} }; } } catch (e) {}
+    S.torch = wireTorch(el.querySelector('[data-torch]'), track);
+    try { const caps = track.getCapabilities ? track.getCapabilities() : {}; if (caps.focusMode && caps.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
   } catch (e) {
     status(e && e.name === 'NotAllowedError' ? 'Shelfie needs the camera to scan. Allow camera access in Settings → Safari → Camera — or choose a photo instead.' : 'The camera isn\'t available here — choose a photo instead.');
   }

@@ -60,7 +60,7 @@ const SHARE_ITEMS = [
   ['books', '📚 My books', 'Everything on your shelves and their status'],
   ['progress', '📖 Pages & progress', 'What you\'re reading and which page you\'re on'],
   ['shelves', '📍 Rooms & shelves', 'Where your books live at home'],
-  ['collections', '🧩 Collections', 'Your sets and the tile tracker'],
+  ['collections', '🧩 Collections', 'Your sets, plus your LPS and Sonny Angels'],
   ['notes', '✍️ Notes & quotes', 'The lines you saved (photos stay on your phone)'],
   ['reviews', '⭐ Ratings & reviews', 'Your stars and the words you wrote'],
   ['stats', '📊 Stats & goal', 'Your yearly goal, streak and numbers'],

@@ -21,7 +21,7 @@ export const HELP = [
     words: 'many books bulk scan lots quickly batch',
     steps: ['In Library, tap “Scan lots”.', 'Scan one barcode after another — each book is added straight away.', 'Tap Done when you\'re finished, then sort them later with a swipe.'] },
   { id: 'swipe', group: 'start', emoji: '👆', title: 'Sort new books with a swipe', go: '/swipe?all=1',
-    words: 'tinder swipe sort read unread want to read cards',
+    words: 'swipe sort read unread want to read cards',
     steps: ['On Home, tap the “books to sort” banner.', 'Swipe right if you\'ve read it, left if you haven\'t, up if you want to read it next.', 'Made a mistake? Tap Undo.'] },
   { id: 'wishlist', group: 'start', emoji: '🎁', title: 'Search for books for your wishlist', go: '/wishlist',
     words: 'wishlist want gift dziugas buy search author writer suggestions picked for you already own',

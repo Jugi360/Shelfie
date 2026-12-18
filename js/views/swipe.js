@@ -1,4 +1,4 @@
-// Tinder-style sorting: right = read it, left = not yet, up (or ⭐) = want to read.
+// Swipe sorting: right = read it, left = not yet, up (or ⭐) = want to read.
 import { state, byStatus, book as getBook, authorsOf, commit, normaliseQueue, normaliseReadingOrder } from '../store.js';
 import { esc, icon, coverHTML, bookTint, hydratePhotos, reduceMotion } from '../ui.js';
 import { haptic, sound, confetti } from '../feel.js';

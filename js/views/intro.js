@@ -20,7 +20,7 @@ const PAGES = [
   { id: 'ann', ms: 13500 },
   { id: 'welcome', ms: 9500 },
   { id: 'scan', video: 'scan', ms: 6200, rate: 1, step: 1, title: 'Scan your books', text: 'Tap the pink button and point at the barcode — Shelfie finds the book, cover and all.' },
-  { id: 'swipe', video: 'swipe', ms: 9800, rate: 1.25, step: 2, title: 'Swipe to sort', text: 'Right if you\'ve read it, left if not yet, up if you want it next. Like Tinder, but for books 😄' },
+  { id: 'swipe', video: 'swipe', ms: 9800, rate: 1.25, step: 2, title: 'Swipe to sort', text: 'Swipe right if you\'ve read it, left if not yet, and up if you want to read it next.' },
   { id: 'shelves', ms: 9500, step: 3, title: 'Your real shelves', text: 'Every shelf in the sitting room, just like it really is — spines, stacks, and covers facing out. Tap a shelf and the books behind pop up.' },
   { id: 'figs', ms: 10500, step: 4, title: 'Your LPS & Sonny Angels', text: 'Tap the title to switch collections. Snap a photo of a pet and Shelfie finds it — then watch each series fill up.' },
   { id: 'reward', video: 'reward', ms: 9800, rate: 1.3, step: 5, title: 'Our little deal', text: 'Read 3 books and I buy you a new one. Shelfie keeps count — and sneaks in a love note now and then 💌' },
@@ -233,58 +233,80 @@ function runFigs(page) {
 }
 
 // ---------- falling petals, floating lights and heart bursts ----------
+// Everything is drawn once into small pictures (sprites) and then only moved around each frame,
+// which keeps the animation smooth on a phone.
+function sprite(size, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size); return c;
+}
 function startPetals(cv) {
   const x = cv.getContext('2d');
-  let W = 0, H = 0, dpr = 1, raf = 0, alive = true, rate = 1;
+  let W = 0, H = 0, dpr = 1, raf = 0, alive = true, rate = 1, hidden = false;
   const parts = [], hearts = [];
   const resize = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; };
   resize(); addEventListener('resize', resize);
   const COLS = ['#FFB3CB', '#FF8FB4', '#FFD0DE', '#F7A1C4', '#FFC2D4', '#E9B8F5', '#FFE1EA'];
+  const S = 64;
+  const PETALS = COLS.map((c) => sprite(S, (g, n) => {
+    const s = n * 0.42; g.translate(n / 2, n / 2);
+    g.fillStyle = c; g.beginPath(); g.moveTo(0, -s); g.bezierCurveTo(s * 0.9, -s * 0.7, s * 0.8, s * 0.6, 0, s); g.bezierCurveTo(-s * 0.8, s * 0.6, -s * 0.9, -s * 0.7, 0, -s); g.fill();
+    g.globalAlpha = 0.45; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-s * 0.2, -s * 0.25, s * 0.18, s * 0.45, 0.3, 0, 6.3); g.fill();
+  }));
+  const LIGHT = sprite(S, (g, n) => { const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(255,255,255,.95)'); r.addColorStop(1, 'rgba(255,220,235,0)'); g.fillStyle = r; g.fillRect(0, 0, n, n); });
+  const HCOLS = ['#FF4D8D', '#FF7EB6', '#FFA6C9', '#E8508C', '#FFC2D9', '#C77DFF'];
+  const HEARTS = HCOLS.map((c) => sprite(S, (g, n) => { const s = n * 0.44; g.translate(n / 2, n * 0.54); g.fillStyle = c; g.beginPath(); g.moveTo(0, s * 0.35); g.bezierCurveTo(-s * 1.1, -s * 0.35, -s * 0.45, -s * 1.15, 0, -s * 0.5); g.bezierCurveTo(s * 0.45, -s * 1.15, s * 1.1, -s * 0.35, 0, s * 0.35); g.fill(); }));
   const spawn = (top) => parts.push({
     x: Math.random() * W, y: top ? -20 - Math.random() * H * 0.2 : Math.random() * H, z: 0.45 + Math.random() * 0.9,
-    r: 6 + Math.random() * 8, rot: Math.random() * 6.3, vr: (Math.random() - 0.5) * 0.05, sw: Math.random() * 6.3, c: COLS[(Math.random() * COLS.length) | 0], spin: Math.random() * 6.3,
+    r: 6 + Math.random() * 8, rot: Math.random() * 6.3, vr: (Math.random() - 0.5) * 0.05, sw: Math.random() * 6.3, c: (Math.random() * COLS.length) | 0, spin: Math.random() * 6.3,
     kind: Math.random() < 0.16 ? 'light' : 'petal',
   });
-  for (let i = 0; i < 34; i++) spawn(false);
-  const petal = (p) => {
-    x.save(); x.translate(p.x, p.y); x.rotate(p.rot); x.scale(1, Math.abs(Math.cos(p.spin)) * 0.7 + 0.3);
-    const s = p.r * p.z;
-    x.fillStyle = p.c; x.globalAlpha = Math.min(1, 0.35 + p.z * 0.55);
-    x.beginPath(); x.moveTo(0, -s); x.bezierCurveTo(s * 0.9, -s * 0.7, s * 0.8, s * 0.6, 0, s); x.bezierCurveTo(-s * 0.8, s * 0.6, -s * 0.9, -s * 0.7, 0, -s); x.fill();
-    x.globalAlpha *= 0.5; x.fillStyle = '#fff'; x.beginPath(); x.ellipse(-s * 0.2, -s * 0.25, s * 0.18, s * 0.45, 0.3, 0, 6.3); x.fill();
-    x.restore();
-  };
-  const light = (p, t) => {
-    const s = p.r * p.z * 1.6; const a = 0.25 + 0.25 * Math.sin(t / 700 + p.sw);
-    const g = x.createRadialGradient(p.x, p.y, 0, p.x, p.y, s * 2.2); g.addColorStop(0, `rgba(255,255,255,${a + 0.3})`); g.addColorStop(1, 'rgba(255,220,235,0)');
-    x.fillStyle = g; x.beginPath(); x.arc(p.x, p.y, s * 2.2, 0, 6.3); x.fill();
-  };
-  const heartPath = (s) => { x.beginPath(); x.moveTo(0, s * 0.35); x.bezierCurveTo(-s * 1.1, -s * 0.35, -s * 0.45, -s * 1.15, 0, -s * 0.5); x.bezierCurveTo(s * 0.45, -s * 1.15, s * 1.1, -s * 0.35, 0, s * 0.35); x.fill(); };
+  for (let i = 0; i < 30; i++) spawn(false);
+  let last = 0;
   const loop = (t) => {
     if (!alive) return;
+    raf = requestAnimationFrame(loop);
+    // move by real time passed, so a slow frame never makes the petals stutter or speed up
+    const k = last ? Math.min(3, (t - last) / 16.7) : 1; last = t;
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-    const want = rate === 0 ? 0 : Math.round(34 * rate);
-    if (parts.length < want && Math.random() < 0.3) spawn(true);
+    const want = Math.round(30 * rate);
+    if (parts.length < want && Math.random() < 0.3 * k) spawn(true);
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
-      p.sw += 0.012; p.y += (0.45 + p.z * 0.9) * (rate ? 1 : 1.6); p.x += Math.sin(p.sw) * 0.7 * p.z; p.rot += p.vr; p.spin += 0.03;
-      if (p.kind === 'light') { p.y -= (0.45 + p.z * 0.9) * 0.8; light(p, t); } else petal(p);
-      if (p.y > H + 30 || p.y < -60 && p.kind === 'light') { parts.splice(i, 1); }
+      p.sw += 0.012 * k; p.rot += p.vr * k; p.spin += 0.03 * k;
+      if (p.kind === 'light') {
+        p.y -= (0.45 + p.z * 0.9) * 0.2 * k; p.x += Math.sin(p.sw) * 0.4 * p.z * k;
+        const s = p.r * p.z * 4.4; x.globalAlpha = 0.45 + 0.3 * Math.sin(t / 700 + p.sw);
+        x.drawImage(LIGHT, p.x - s / 2, p.y - s / 2, s, s);
+        if (p.y < -60) parts.splice(i, 1);
+      } else {
+        p.y += (0.45 + p.z * 0.9) * k; p.x += Math.sin(p.sw) * 0.7 * p.z * k;
+        const s = p.r * p.z * 2.4;
+        x.globalAlpha = Math.min(1, 0.35 + p.z * 0.55);
+        x.setTransform(dpr, 0, 0, dpr, p.x * dpr, p.y * dpr); x.rotate(p.rot); x.scale(1, Math.abs(Math.cos(p.spin)) * 0.7 + 0.3);
+        x.drawImage(PETALS[p.c], -s / 2, -s / 2, s, s);
+        x.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (p.y > H + 30) parts.splice(i, 1);
+      }
     }
     for (let i = hearts.length - 1; i >= 0; i--) {
-      const h = hearts[i]; h.life++; h.vy -= 0.02; h.x += h.vx; h.y += h.vy; h.vx *= 0.985;
-      const a = h.life < 10 ? h.life / 10 : Math.max(0, 1 - (h.life - 10) / 110);
-      x.save(); x.translate(h.x, h.y); x.rotate(Math.sin(h.life / 14 + h.ph) * 0.3); x.globalAlpha = a; x.fillStyle = h.c; heartPath(h.s); x.restore();
+      const h = hearts[i]; h.life += k; h.vy -= 0.02 * k; h.x += h.vx * k; h.y += h.vy * k; h.vx *= Math.pow(0.985, k);
+      x.globalAlpha = h.life < 10 ? h.life / 10 : Math.max(0, 1 - (h.life - 10) / 110);
+      const s = h.s * 2.6;
+      x.setTransform(dpr, 0, 0, dpr, h.x * dpr, h.y * dpr); x.rotate(Math.sin(h.life / 14 + h.ph) * 0.3);
+      x.drawImage(HEARTS[h.c], -s / 2, -s / 2, s, s);
+      x.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (h.life > 120) hearts.splice(i, 1);
     }
-    raf = requestAnimationFrame(loop);
+    x.globalAlpha = 1;
   };
   raf = requestAnimationFrame(loop);
+  const vis = () => { if (document.hidden) { hidden = true; cancelAnimationFrame(raf); } else if (hidden && alive) { hidden = false; last = 0; raf = requestAnimationFrame(loop); } };
+  document.addEventListener('visibilitychange', vis);
   return {
-    mode(m) { rate = m === 'ann' ? 1.15 : m === 'soft' ? 0.7 : 0.35; },
+    mode(m) { rate = m === 'ann' ? 1.1 : m === 'soft' ? 0.7 : 0.35; },
     hearts(cx, cy) {
-      for (let i = 0; i < 46; i++) { const a = Math.random() * 6.3, sp = 1.5 + Math.random() * 5; hearts.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2.5, s: 6 + Math.random() * 12, life: 0, ph: Math.random() * 6, c: ['#FF4D8D', '#FF7EB6', '#FFA6C9', '#E8508C', '#FFC2D9', '#C77DFF'][(Math.random() * 6) | 0] }); }
+      for (let i = 0; i < 40; i++) { const a = Math.random() * 6.3, sp = 1.5 + Math.random() * 5; hearts.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2.5, s: 6 + Math.random() * 12, life: 0, ph: Math.random() * 6, c: (Math.random() * HCOLS.length) | 0 }); }
     },
-    stop() { alive = false; cancelAnimationFrame(raf); removeEventListener('resize', resize); },
+    stop() { alive = false; cancelAnimationFrame(raf); removeEventListener('resize', resize); document.removeEventListener('visibilitychange', vis); },
   };
 }

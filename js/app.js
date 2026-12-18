@@ -81,7 +81,7 @@ function render(anim) {
   else if (a === 'fade') { el.classList.add('enter-fade'); old && old.classList.add('leave-fade'); }
   else if (a === 'space') { el.classList.add('enter-space'); old && old.classList.add('leave-space'); }
   view().appendChild(el);
-  if (old) setTimeout(() => old.remove(), swiped ? 340 : a === 'space' ? 620 : a ? 460 : 0);
+  if (old) setTimeout(() => old.remove(), swiped ? 340 : a === 'space' ? 520 : a ? 460 : 0);
   current = { mod: r.mod, params: r.params, query: r.query, el, path: r.path, ctx };
   wire(el);
   r.mod.mount && r.mod.mount(ctx);

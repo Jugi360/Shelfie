@@ -69,8 +69,10 @@ export function toggleWish(kind, id) {
   commit();
   return !!s.wish[id];
 }
+// secrets and Robby Angels are bonus finds: they don't count towards finishing a series
 export function progress(kind, items) {
   const own = figState(kind).own;
+  items = items.filter((x) => !x.rare);
   const have = items.filter((x) => own[x.id]).length;
   return { have, total: items.length, pct: items.length ? have / items.length : 0 };
 }
@@ -80,19 +82,63 @@ export function recent(kind, n = 8) {
 }
 
 // ---------- pictures ----------
-// LPS pictures come from the LPS Merch database (Google's image server can resize them).
-// Sonny Angel pictures come from the official Sonny Angel site, resized by a free image service; if that
-// service is ever down, the picture falls back to the original file.
+// Every figure picture lives inside Shelfie itself (figs/lps/…, figs/sa/…), so once it has been saved on the phone
+// it shows instantly, even offline. The original web address is only a fallback if a saved picture is ever missing.
+export const localImg = (kind, it) => `./figs/${kind}/${it.id}.webp`;
 export function imgURL(kind, it, px = 300) {
+  if (it.url) return kind === 'lps' ? it.url.replace('{S}', String(Math.round(px * 1.25))) : it.url + (it.url.includes('?') ? '&' : '?') + 'width=' + Math.round(px * 1.4);
   if (kind === 'lps') return 'https://blogger.googleusercontent.com/img/b/' + it.img.replace('{S}', String(Math.round(px * 1.25)));
-  return `https://wsrv.nl/?url=www.sonnyangel.com/renewal/wp-content/uploads/${encodeURI(it.img)}&h=${Math.round(px * 1.4)}&output=webp&q=82`;
+  return 'https://www.sonnyangel.com/renewal/wp-content/uploads/' + encodeURI(it.img);
 }
-export function imgFallback(kind, it) {
-  return kind === 'lps' ? '' : 'https://www.sonnyangel.com/renewal/wp-content/uploads/' + encodeURI(it.img);
-}
+export function imgFallback(kind, it) { return imgURL(kind, it, 400); }
 export function figImg(kind, it, px = 300, cls = '') {
   const fb = imgFallback(kind, it);
-  return `<img class="fig-img ${cls}" alt="" loading="lazy" decoding="async" draggable="false" src="${imgURL(kind, it, px)}" onload="this.classList.add('in')" ${fb ? `onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${fb}'}else{this.classList.add('broken')}"` : `onerror="this.classList.add('broken')"`}>`;
+  return `<img class="fig-img ${it.rare ? 'photo' : ''} ${cls}" alt="" decoding="async" draggable="false" src="${localImg(kind, it)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${fb}'}else{this.classList.add('broken')}">`;
+}
+export const RARE = { secret: 'Secret', robby: 'Robby' };
+
+// ---------- keep every picture on the phone ----------
+// Downloads all the figure pictures once (about 11 MB) into the phone's storage. After that, nothing waits on the internet.
+export const PIC_CACHE = 'shelfie-figlocal';
+let saving = null;
+const picListeners = new Set();
+export const picState = { done: 0, total: 0, running: false, ok: localStorage.getItem('shelfie-pics') === 'all' };
+export function onPics(fn) { picListeners.add(fn); return () => picListeners.delete(fn); }
+const emitPics = () => picListeners.forEach((f) => { try { f(picState); } catch (e) {} });
+export function saveAllPictures() {
+  if (saving) return saving;
+  if (!('caches' in window)) return Promise.resolve(false);
+  saving = (async () => {
+    picState.running = true; emitPics();
+    try {
+      const [l, s] = await Promise.all([loadCatalogue('lps'), loadCatalogue('sa')]);
+      const urls = [...l.items.map((it) => localImg('lps', it)), ...s.items.map((it) => localImg('sa', it))].map((u) => new URL(u, location.href).href);
+      const cache = await caches.open(PIC_CACHE);
+      const have = new Set((await cache.keys()).map((r) => r.url));
+      const todo = urls.filter((u) => !have.has(u));
+      picState.total = urls.length; picState.done = urls.length - todo.length; emitPics();
+      let i = 0, failed = 0;
+      const worker = async () => {
+        while (i < todo.length) {
+          const u = todo[i++];
+          try { const r = await fetch(u, { cache: 'no-cache' }); if (r.ok) await cache.put(u, r); else failed++; } catch (e) { failed++; }
+          picState.done++; if (picState.done % 20 === 0) emitPics();
+        }
+      };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      picState.ok = !failed;
+      if (!failed) localStorage.setItem('shelfie-pics', 'all');
+      return !failed;
+    } finally { picState.running = false; saving = null; emitPics(); }
+  })();
+  return saving;
+}
+// quietly start it after the app opens (skipped when the phone asks to save data)
+export function autoSavePictures() {
+  if (picState.ok) return;
+  const c = navigator.connection;
+  if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
+  setTimeout(() => saveAllPictures().catch(() => {}), 3000);
 }
 
 // find by number: "225", "#225", "g7 225", "ln-3"

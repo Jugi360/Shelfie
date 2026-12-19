@@ -1,8 +1,8 @@
 // Figure collections: LPS and Sonny Angels. Home, series, animals/characters, wishlist and browsing.
-import { state } from '../store.js';
+import { state, commit } from '../store.js';
 import { esc, icon, openSheet, toast, plural, progressRing, fmtDate } from '../ui.js';
 import { haptic, sound, confetti } from '../feel.js';
-import { KINDS, catalogue, loadCatalogue, figState, owns, wants, loves, ownCount, setOwned, setCount, toggleWish, toggleFav, progress, recent, figImg, search, characters, isViewer } from '../figs-data.js';
+import { KINDS, catalogue, loadCatalogue, figState, owns, wants, loves, ownCount, setOwned, setCount, toggleWish, toggleFav, progress, recent, figImg, search, characters, isViewer, RARE } from '../figs-data.js';
 import { openFigScanner } from '../figscan.js';
 import { spaceSheet, spacePills } from '../space.js';
 
@@ -12,6 +12,7 @@ export const deep = false;
 let tick = false; // quick-tick mode on a series page
 let filter = 'all';
 let lastGroup = '';
+let justId = ''; // the figure she just ticked gets a little pop (only that one)
 
 const enc = encodeURIComponent;
 
@@ -43,9 +44,10 @@ function bar(p, tone) { return `<span class="fbar ${tone || ''}"><i style="width
 export function tileHTML(kind, it, opts = {}) {
   const own = owns(kind, it.id), wish = wants(kind, it.id), n = ownCount(kind, it.id);
   const fav = own && loves(kind, it.id);
-  return `<div class="ftile ${own ? 'own' : 'miss'} ${wish ? 'wish' : ''} ${fav ? 'fav' : ''}" role="button" tabindex="0" data-act="${opts.act || 'item'}" data-id="${it.id}" aria-label="${esc(it.name)}${own ? ', collected' : ''}${fav ? ', a favourite' : ''}">
+  return `<div class="ftile ${own ? 'own' : 'miss'} ${wish ? 'wish' : ''} ${fav ? 'fav' : ''} ${it.rare ? 'rare' : ''} ${justId === it.id ? 'just' : ''}" role="button" tabindex="0" data-act="${opts.act || 'item'}" data-id="${it.id}" aria-label="${esc(it.name)}${own ? ', collected' : ''}${fav ? ', a favourite' : ''}">
     <span class="ftile-img">${figImg(kind, it, 220)}</span>
     ${own ? `<span class="ftile-tick" aria-hidden="true">${n > 1 ? '×' + n : icon.check}</span>` : ''}
+    ${it.rare ? `<span class="ftile-rare ${it.rare}" aria-hidden="true">${RARE[it.rare]}</span>` : ''}
     ${wish && !own ? `<span class="ftile-wish" aria-hidden="true">${icon.gift}</span>` : ''}
     ${own ? (isViewer() ? (fav ? `<span class="ftile-fav on" aria-hidden="true">${icon.heartFill}</span>` : '') : `<span class="ftile-fav ${fav ? 'on' : ''}" data-act="fav" data-id="${it.id}" role="button" aria-label="${fav ? 'Unfavourite' : 'Favourite'}">${fav ? icon.heartFill : icon.heart}</span>`) : ''}
     <span class="ftile-cap">${it.no ? `<b>${esc(it.no)}</b> ` : ''}${esc(it.name)}</span></div>`;
@@ -136,9 +138,13 @@ function groupPage(kind, c, gid) {
   const g = c.groupById[gid];
   if (!g) return `<div class="top-nav"><button class="icon-btn" data-back="/figs/${kind}" aria-label="Back">${icon.back}</button></div><div class="empty"><h3>Series not found</h3></div>`;
   if (lastGroup !== gid) { lastGroup = gid; tick = false; filter = 'all'; }
-  const all = c.inGroup[gid] || [];
+  const every = c.inGroup[gid] || [];
+  const all = every.filter((x) => !x.rare);
   const p = progress(kind, all);
-  const items = filter === 'have' ? all.filter((x) => owns(kind, x.id)) : filter === 'miss' ? all.filter((x) => !owns(kind, x.id)) : all;
+  const pick = (xs) => (filter === 'have' ? xs.filter((x) => owns(kind, x.id)) : filter === 'miss' ? xs.filter((x) => !owns(kind, x.id)) : xs);
+  const items = pick(all);
+  const rares = pick(every.filter((x) => x.rare));
+  const rareAll = every.filter((x) => x.rare);
   // LPS series mix many product lines; show them as little headings so it's easy to find the box she bought
   let body;
   if (kind === 'lps') {
@@ -146,16 +152,21 @@ function groupPage(kind, c, gid) {
     for (const it of items) { const l = (it.lines && it.lines[0]) || 'Other'; (byLine[l] || (byLine[l] = [])).push(it); }
     body = Object.entries(byLine).map(([l, xs]) => `<div class="fline"><span class="tiny"><b>${esc(l)}</b> · ${xs.filter((x) => owns(kind, x.id)).length}/${xs.length}</span></div><div class="fgrid">${xs.map((it) => tileHTML(kind, it, { act: tick ? 'tick' : 'item' })).join('')}</div>`).join('');
   } else body = `<div class="fgrid">${items.map((it) => tileHTML(kind, it, { act: tick ? 'tick' : 'item' })).join('')}</div>`;
+  if (rares.length) {
+    const odds = [...new Set(rareAll.map((x) => x.odds).filter(Boolean))].join(' or ');
+    body += `<div class="fline frare-head"><span class="tiny"><b>✨ Secrets & Robby Angels</b> · ${rareAll.filter((x) => owns(kind, x.id)).length}/${rareAll.length}${odds ? ` · each about ${esc(odds.replace(/\//g, ' in '))}` : ''}</span></div>
+      <div class="fgrid">${rares.map((it) => tileHTML(kind, it, { act: tick ? 'tick' : 'item' })).join('')}</div>`;
+  }
   return `<div class="top-nav"><button class="icon-btn" data-back="/figs/${kind}" aria-label="Back">${icon.back}</button>
       <div class="grow" style="min-width:0"><h1 style="font-size:22px">${esc(g.name)}</h1><span class="tiny muted">${esc(g.sub || '')}</span></div>
       ${isViewer() ? '' : `<button class="icon-btn" data-act="scan" aria-label="Scan">${icon.camera}</button>`}</div>
     <div class="fprog card" style="--ft:${KINDS[kind].tint}"><div class="row between"><b>${p.have} of ${p.total} collected</b><span class="small muted">${p.total - p.have ? (p.total - p.have) + ' to find' : 'Complete! 🎉'}</span></div>${bar(p)}</div>
     <div class="row gap mt" style="align-items:center">
       <div class="seg grow" data-seg><button class="${filter === 'all' ? 'on' : ''}" data-act="filter" data-f="all">All</button><button class="${filter === 'have' ? 'on' : ''}" data-act="filter" data-f="have">Have</button><button class="${filter === 'miss' ? 'on' : ''}" data-act="filter" data-f="miss">Missing</button></div>
-      ${isViewer() ? '' : `<button class="chip ${tick ? 'on' : 'white'}" data-act="tickmode" style="min-height:44px">${icon.check}<span>${tick ? 'Done' : 'Tick'}</span></button>`}
+      ${isViewer() ? '' : `<button class="chip ${tick ? 'on' : 'white'}" data-act="tickmode" style="min-height:44px">${icon.check}<span>${tick ? 'Done' : 'Select'}</span></button>`}
     </div>
-    ${tick ? `<p class="tiny muted mt-s center">Tick mode: tap every ${esc(KINDS[kind].noun)} you have — great for a whole box ✨</p>` : ''}
-    <div class="mt">${body || ''}${!items.length ? `<p class="small muted center mt">${filter === 'have' ? 'None yet — tick the ones you have.' : 'You have every one! 🎉'}</p>` : ''}</div>`;
+    ${tick ? `<div class="fselect mt-s"><span class="tiny muted">Tap every ${esc(KINDS[kind].noun)} you have — tap again to untick</span><button class="chip white" data-act="selectall">${p.have === p.total ? 'Untick all' : 'Select all'}</button></div>` : ''}
+    <div class="mt">${body || ''}${!items.length && !rares.length ? `<p class="small muted center mt">${filter === 'have' ? 'None yet — tick the ones you have.' : 'You have every one! 🎉'}</p>` : ''}</div>`;
 }
 
 // ---------- animals / characters ----------
@@ -289,12 +300,19 @@ export function itemSheet(kind, id, opts = {}) {
     const k = a.dataset.a;
     if (k === 'same') { sh.close(); import('../app.js').then((m) => m.go(`/figs/${kind}/ch/${enc(it.ch)}`)); return; }
     if (isViewer()) return;
-    if (k === 'own') { setOwned(kind, id, true); sh.close('added'); celebrate(kind, id); return; }
+    if (k === 'own') { justId = id; setOwned(kind, id, true); sh.close('added'); celebrate(kind, id); return; }
     if (isViewer()) return;
     if (k === 'wish') { const on = toggleWish(kind, id); haptic('tap'); if (on) { sound('pop'); toast('On your wishlist 🎁'); } draw(); return; }
     if (k === 'fav') { const on = toggleFav(kind, id); haptic('tap'); if (on) { sound('pop'); const r = a.getBoundingClientRect(); confetti(0.2, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); } draw(); return; }
     if (k === 'plus') { setCount(kind, id, ownCount(kind, id) + 1); haptic('tap'); draw(); return; }
-    if (k === 'minus') { const n = ownCount(kind, id); if (n > 1) { setCount(kind, id, n - 1); haptic('tap'); draw(); } return; }
+    if (k === 'minus') {
+      const n = ownCount(kind, id);
+      if (n > 1) { setCount(kind, id, n - 1); haptic('tap'); draw(); return; }
+      const keep = JSON.parse(JSON.stringify({ own: figState(kind).own[id], fav: figState(kind).fav[id] }));
+      setOwned(kind, id, false); haptic('tap'); draw();
+      toast('Removed from your collection', { action: 'Undo', onAction: () => { const s = figState(kind); s.own[id] = keep.own; if (keep.fav) s.fav[id] = keep.fav; setCount(kind, id, keep.own.n); draw(); } });
+      return;
+    }
     if (k === 'remove') { setOwned(kind, id, false); toast('Removed'); draw(); return; }
     if (k === 'same') { sh.close(); import('../app.js').then((m) => m.go(`/figs/${kind}/ch/${enc(it.ch)}`)); return; }
     if (k === 'notit') { sh.close('notit'); opts.onNot && opts.onNot(); }
@@ -303,30 +321,31 @@ export function itemSheet(kind, id, opts = {}) {
 }
 
 // ---------- the celebration ----------
+// Quick and light: the card pops straight in, the button works at once, and a single small sprinkle of confetti
+// (a bigger one only when a whole series is finished).
 export function celebrate(kind, id) {
   const c = catalogue(kind); const it = c.byId[id]; const g = c.groupById[it.g];
   const items = c.inGroup[it.g] || [];
   const p = progress(kind, items);
-  const done = p.have === p.total;
-  const before = Math.max(0, p.have - 1) / p.total;
+  const done = !it.rare && p.have === p.total;
   const el = document.createElement('div');
   el.className = 'fcele';
   el.innerHTML = `<div class="fcele-card" role="status">
-      <span class="fcele-rays" aria-hidden="true"></span>
       <span class="fcele-img">${figImg(kind, it, 520)}</span>
-      <div class="fcele-k">${done ? 'Series complete!!' : 'Added to your collection!'}</div>
+      <div class="fcele-k">${done ? 'Series complete!!' : it.rare ? (it.rare === 'robby' ? 'A Robby Angel!! 🤍' : 'A secret one!! 🤫') : 'Added to your collection!'}</div>
       <h2>${esc(it.name)}${it.no ? ` <span>${esc(it.no)}</span>` : ''}</h2>
       <div class="small muted">${esc(g ? g.name : '')}</div>
-      <div class="fcele-prog"><span class="fbar big"><i style="width:${(before * 100).toFixed(1)}%"></i></span><b>${p.have} of ${p.total}</b></div>
-      <button class="btn block mt" data-ok>${done ? 'Yay!! 🎉' : 'Lovely ✨'}</button></div>`;
+      <div class="fcele-prog"><span class="fbar big"><i style="width:${(p.pct * 100).toFixed(1)}%"></i></span><b>${p.have} of ${p.total}</b></div>
+      <button class="btn block mt" data-ok>${done ? 'Yay!! 🎉' : 'Amazing ✨'}</button></div>`;
   document.body.appendChild(el);
-  requestAnimationFrame(() => { el.classList.add('show'); setTimeout(() => { const i = el.querySelector('.fcele-prog i'); if (i) i.style.width = (p.pct * 100).toFixed(1) + '%'; }, 450); });
+  el.classList.add('show');
   haptic('success'); sound('done');
-  setTimeout(() => confetti(done ? 1.6 : 0.9), 180);
-  if (done) setTimeout(() => confetti(1.2), 1100);
-  const close = () => { el.classList.remove('show'); el.classList.add('hide'); setTimeout(() => el.remove(), 420); };
+  confetti(done ? 0.7 : 0.25, done ? undefined : { x: innerWidth / 2, y: innerHeight * 0.36 });
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; el.classList.remove('show'); el.classList.add('hide'); setTimeout(() => el.remove(), 220); };
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('[data-ok]') || e.target === el) close(); });
   el.addEventListener('click', (e) => { if (e.target.closest('[data-ok]') || e.target === el) close(); });
-  setTimeout(() => { if (document.body.contains(el)) close(); }, done ? 7000 : 4200);
+  setTimeout(close, done ? 4500 : 2600);
 }
 
 // ---------- actions ----------
@@ -347,8 +366,22 @@ export const actions = {
     setOwned(kind, id, on);
     haptic(on ? 'success' : 'tap'); if (on) sound('pop');
     const c = catalogue(kind); const items = c.inGroup[c.byId[id].g] || []; const p = progress(kind, items);
-    if (on && p.have === p.total) setTimeout(() => celebrate(kind, id), 200);
-    else if (on) { const r = el.getBoundingClientRect(); confetti(0.18, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }
+    justId = on ? id : '';
+    if (on && !c.byId[id].rare && p.have === p.total) setTimeout(() => celebrate(kind, id), 150);
+  },
+  selectall: (el, e, ctx) => {
+    if (isViewer()) return;
+    const kind = ctx.params[0], c = catalogue(kind);
+    const xs = (c.inGroup[decodeURIComponent(ctx.params[2] || '')] || []).filter((x) => !x.rare);
+    const s = figState(kind);
+    const before = JSON.parse(JSON.stringify({ own: s.own, wish: s.wish, fav: s.fav }));
+    const allIn = xs.every((x) => s.own[x.id]);
+    if (allIn) { for (const x of xs) { delete s.own[x.id]; delete s.fav[x.id]; } }
+    else { const now = Date.now(); for (const x of xs) if (!s.own[x.id]) { s.own[x.id] = { at: now, n: 1 }; delete s.wish[x.id]; } }
+    commit();
+    haptic('success');
+    toast(allIn ? 'All unticked' : 'All ticked ✓', { action: 'Undo', ms: 5000, onAction: () => { const t = figState(kind); t.own = before.own; t.wish = before.wish; t.fav = before.fav; commit(); } });
+    if (!allIn) celebrate(kind, xs[0].id);
   },
   tickmode: () => { tick = !tick; haptic('select'); import('../app.js').then((m) => m.rerender()); },
   filter: (el) => { filter = el.dataset.f; haptic('select'); import('../app.js').then((m) => m.rerender()); },

@@ -72,8 +72,8 @@
 .fgrow-img { width: 52px; height: 52px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px #F6E6EC; overflow: hidden; flex-shrink: 0; }
 
 /* figure pictures */
-.fig-img { width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .35s ease; }
-.fig-img.in { opacity: 1; }
+.fig-img { width: 100%; height: 100%; object-fit: contain; }
+.fig-img.photo { object-fit: cover; }
 .fig-img.broken { opacity: .25; }
 
 /* tiles */
@@ -84,12 +84,13 @@
 .ftile.miss .ftile-img { filter: grayscale(1); opacity: .42; }
 .ftile.miss.wish .ftile-img { opacity: .7; filter: grayscale(.4); }
 .ftile.own { box-shadow: 0 0 0 2px #FFD1E1, var(--shadow-s); }
-.ftile.own .ftile-img { animation: tileIn .5s var(--spring); }
+.ftile.own.just .ftile-img { animation: tileIn .35s var(--spring); }
 @keyframes tileIn { from { transform: scale(.85); } }
 .ftile-cap { font-size: 11px; line-height: 1.2; color: #6E4656; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ftile-cap b { color: var(--ink); }
 .ftile.miss .ftile-cap { color: var(--muted-2); }
-.ftile-tick { position: absolute; top: 4px; right: 4px; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 8px rgba(201, 60, 116, .35); animation: pop .4s var(--spring); }
+.ftile-tick { position: absolute; top: 4px; right: 4px; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 8px rgba(201, 60, 116, .35); }
+.ftile.just .ftile-tick { animation: pop .3s var(--spring); }
 .ftile-tick svg { width: 14px; height: 14px; stroke-width: 3; }
 .ftile-wish { position: absolute; top: 6px; right: 6px; color: var(--accent); }
 .ftile-wish svg { width: 18px; height: 18px; }
@@ -116,16 +117,17 @@
 .fstep .icon-btn { font-size: 22px; font-weight: 600; color: var(--accent); }
 
 /* celebration */
-.fcele { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(59, 31, 43, 0); transition: background .4s ease; }
-.fcele.show { background: rgba(59, 31, 43, .5); }
-.fcele-card { position: relative; width: 100%; max-width: 340px; padding: 24px 22px 20px; border-radius: 32px; background: #fff; text-align: center; overflow: hidden; transform: scale(.6) translateY(30px); opacity: 0; transition: transform .6s var(--spring), opacity .3s; }
-.fcele.show .fcele-card { transform: none; opacity: 1; }
-.fcele.hide .fcele-card { transform: scale(.9); opacity: 0; }
+.fcele { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(59, 31, 43, .45); animation: celeFade .2s ease both; }
+.fcele.hide { animation: celeOut .2s ease both; pointer-events: none; }
+.fcele-card { position: relative; width: 100%; max-width: 340px; padding: 24px 22px 20px; border-radius: 32px; background: #fff; text-align: center; overflow: hidden; animation: celePop .3s var(--spring) both; }
+@keyframes celeFade { from { opacity: 0; } }
+@keyframes celeOut { to { opacity: 0; } }
+@keyframes celePop { from { transform: scale(.85); opacity: 0; } }
 .fcele-rays { will-change: transform; position: absolute; left: 50%; top: 110px; width: 520px; height: 520px; margin: -260px; background: repeating-conic-gradient(from 0deg, rgba(255, 126, 182, .16) 0 10deg, transparent 10deg 22deg); animation: spin 18s linear infinite; }
 .fcele-img { position: relative; display: block; width: 190px; height: 190px; margin: 0 auto 6px; }
 
-.fcele.show .fcele-img { animation: celeJump .9s var(--spring) .15s both; }
-@keyframes celeJump { 0% { transform: scale(.3) rotate(-12deg); } 60% { transform: scale(1.12) rotate(4deg); } 100% { transform: none; } }
+.fcele .fcele-img { animation: celeJump .45s var(--spring) both; }
+@keyframes celeJump { 0% { transform: scale(.6); } 70% { transform: scale(1.05); } 100% { transform: none; } }
 .fcele-k { position: relative; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 .fcele h2 { position: relative; margin: 4px 0 2px; font-size: 26px; }
 .fcele h2 span { font-family: var(--sans); font-size: 15px; color: var(--muted); }
@@ -408,3 +410,13 @@ body.intro-on .tabbar { transform: translateY(120%); }
 .fhero-figs.empty-figs span { background: none; box-shadow: none; }
 .fcele-img { background: #fff; border-radius: 50%; padding: 16px; box-shadow: 0 0 0 9px rgba(255, 255, 255, .7), 0 14px 34px rgba(201, 60, 116, .25); box-sizing: border-box; }
 .scan-top .icon-btn.dim { opacity: .55; }
+
+/* secrets and Robby Angels */
+.ftile.rare { box-shadow: var(--shadow-s), inset 0 0 0 2px #F7D77A; }
+.ftile-rare { position: absolute; top: 4px; left: 4px; padding: 2px 7px; border-radius: 10px; font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: linear-gradient(135deg, #F2B33D, #E7891F); box-shadow: 0 2px 6px rgba(200, 120, 20, .35); z-index: 1; }
+.ftile-rare.robby { background: linear-gradient(135deg, #8EC9F5, #5B8DEF); box-shadow: 0 2px 6px rgba(60, 100, 200, .3); }
+.frare-head { margin-top: 18px; }
+.fselect { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fselect .chip { min-height: 38px; flex-shrink: 0; }
+.fsheet-hero .fig-img.photo { border-radius: 24px; mix-blend-mode: normal; }
+.fcele-img .fig-img.photo { border-radius: 50%; }

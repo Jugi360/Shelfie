@@ -134,7 +134,7 @@ function morph(live, last, next, depth) {
     } else {
       const c = n.cloneNode(true);
       l.replaceWith(c);
-      if (!c.matches('.screen > *:only-child')) c.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
+      if (!c.matches('.screen > *:only-child, .ftile, .fstrip, .fhero-figs, .fcount')) c.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
     }
   });
   // direct text changes in this element (e.g. a label next to children)
@@ -327,6 +327,8 @@ async function boot() {
   finishCoverWork();
   onCloud(() => { if (current && current.mod === Welcome && state.settings.onboarded) go(isViewer() ? '/partner' : '/home', { replace: true, anim: 'fade' }); else { setTab(current && current.mod.tab, current && current.mod.noTabs); refresh(); } });
   initCloud();
+  // get the LPS and Sonny Angel catalogues ready and keep every figure picture on the phone, so those pages open instantly
+  setTimeout(() => import('./figs-data.js').then((m) => { m.loadCatalogue('lps').catch(() => {}); m.loadCatalogue('sa').catch(() => {}); m.autoSavePictures(); }), 1200);
   // a tap on a notification opens the right screen
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'open' && e.data.url) { const h = e.data.url.split('#')[1]; if (h) go(h, { anim: 'fade' }); } });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

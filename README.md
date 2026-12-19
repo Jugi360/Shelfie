@@ -34,6 +34,15 @@ It's a **web app (PWA)**. It installs onto an iPhone's Home Screen and runs like
 - **Love notes:** on the **You** page, tap the little ♥ at the bottom ("made with ♥ by Dziugas") **5 times quickly**. That opens the secret editor, where you can add, edit or delete messages and set how often they appear (default: about 1 in 15 taps).
 - **The book deal:** You → *Book reward*. Set how many books earn a gift and who buys it.
 
+## New in 1.8 ✨
+
+- **Instant pictures:** every LPS and Sonny Angel picture now ships inside Shelfie (about 11 MB) and is saved on the phone the first time she opens the app on Wi-Fi. After that nothing waits on the internet. You → *LPS & Sonny Angel pictures* shows the progress (or saves them right away).
+- **Smoother adding:** no more freeze or flicker when ticking a figure; the "Amazing ✨" card pops straight in, the button works instantly, and the confetti is a small sprinkle (a bigger one only when a series is finished).
+- **LPS Series 1 and 2** (139 more pets).
+- **Sonny Angel secrets and Robby Angels** (141 of them across 75 series) in their own "Secrets & Robby Angels" row on each series page. They're bonus finds, so they don't count towards finishing a series.
+- **Minus at 1 removes** the figure (with Undo). The tick button is now **Select**, with a **Select all** button for a whole series (also with Undo).
+- Her ticks are untouched: every existing figure kept its ID.
+
 ## New in 1.7 💗
 
 - **The anniversary welcome:** a little film ("Hi Austeja… happy anniversary, my love"), then "Welcome to Shelfie — made by the one and only Dziugas", then a tour. It plays **once**.

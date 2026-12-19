@@ -1,6 +1,6 @@
 // Shelfie service worker: makes the app open instantly and work offline.
 // Bump VERSION whenever you publish changes so phones pick up the new files.
-const VERSION = 'shelfie-v1.7.3';
+const VERSION = 'shelfie-v1.8.0';
 const SHELL = [
   './',
   './css/app.css',
@@ -48,7 +48,7 @@ const SHELL = [
 ];
 
 // caches that survive app updates: fonts, the figure finder (about 9 MB, downloaded once) and figure pictures
-const KEEP = ['shelfie-fonts', 'shelfie-finder', 'shelfie-figimg'];
+const KEEP = ['shelfie-fonts', 'shelfie-finder', 'shelfie-figlocal'];
 const FIG_HOSTS = ['blogger.googleusercontent.com', 'wsrv.nl', 'www.sonnyangel.com'];
 function cacheFirst(e, name, req) {
   e.respondWith(caches.open(name).then(async (c) => {
@@ -61,7 +61,7 @@ function cacheFirst(e, name, req) {
 }
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -89,12 +89,22 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return; // book look-ups and covers go straight to the network
   // the figure finder (model + fingerprints) is kept across updates; the fingerprint address carries a version
   if (/\/vendor\/(mobilenet\/|tf\.min\.js)/.test(url.pathname) || /\/data\/.+\.idx$/.test(url.pathname)) { cacheFirst(e, 'shelfie-finder', req); return; }
-  // the app itself: network first (so updates arrive), fall back to the saved copy when offline
+  // figure pictures that ship with the app: saved on the phone once, then shown instantly
+  if (url.pathname.includes('/figs/')) { cacheFirst(e, 'shelfie-figlocal', req); return; }
+  // the app itself: straight from this version's saved copy (instant, works offline). A new version saves its own
+  // fresh copy when sw.js changes, so updates still arrive. Anything not saved yet comes from the network.
   e.respondWith(
-    fetch(req).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
-      return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('./index.html')))
+    caches.open(VERSION).then(async (c) => {
+      const hit = await c.match(req, { ignoreSearch: req.mode === 'navigate' });
+      if (hit) return hit;
+      try {
+        const res = await fetch(req);
+        if (res.ok) c.put(req, res.clone()).catch(() => {});
+        return res;
+      } catch (err) {
+        return (await caches.match(req, { ignoreSearch: true })) || caches.match('./index.html');
+      }
+    })
   );
 });
 

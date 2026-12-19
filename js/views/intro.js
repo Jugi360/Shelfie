@@ -110,7 +110,7 @@ const DEMO_LPS = ['g7-225', 'g7-226', 'g7-227', 'g7-228', 'g7-229', 'g7-230', 'g
 async function fillFigs(root) {
   const grid = root.querySelector('[data-dgrid]'); if (!grid || grid._f) return; grid._f = 1;
   let items = [];
-  try { const { loadCatalogue, imgURL } = await import('../figs-data.js'); const c = await loadCatalogue('lps'); items = DEMO_LPS.map((id) => c.byId[id]).filter(Boolean).map((it) => imgURL('lps', it, 200)); } catch (e) {}
+  try { const { loadCatalogue, localImg } = await import('../figs-data.js'); const c = await loadCatalogue('lps'); items = DEMO_LPS.map((id) => c.byId[id]).filter(Boolean).map((it) => localImg('lps', it)); } catch (e) {}
   if (items.length < 9) items = Array.from({ length: 9 }, (_, i) => (i % 2 ? KINDS.sa.icon : KINDS.lps.icon));
   grid.innerHTML = items.map((src, i) => `<span style="--d:${(0.9 + i * 0.55).toFixed(2)}s"><img src="${src}" alt=""><em>✓</em></span>`).join('');
 }

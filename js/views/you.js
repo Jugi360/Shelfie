@@ -5,7 +5,11 @@ import { rewardSheet } from '../sheets.js';
 import { go } from '../app.js';
 import { cloudCardHTML, cloudActions } from '../cloud-ui.js';
 
+import { picState, saveAllPictures, onPics } from '../figs-data.js';
+
 export const tab = 'you';
+const picLabel = () => (picState.running ? `Saving… ${picState.total ? Math.round(picState.done / picState.total * 100) : 0}%` : picState.ok ? 'On this phone ✓' : 'Save now');
+onPics(() => document.querySelectorAll('[data-picstate]').forEach((el) => { el.textContent = picLabel(); }));
 let heartTaps = 0, heartTimer = 0;
 const filmSeen = () => { try { return localStorage.getItem('shelfie-intro') === 'done'; } catch (e) { return false; } };
 
@@ -108,6 +112,7 @@ export function render() {
         ${filmSeen() ? `<button class="menu-item" data-go="/intro?preview=1" data-anim="space" style="width:100%;text-align:left"><span class="mi">💗</span><span class="grow">Our anniversary film</span><span class="mr">Watch again</span></button>` : ''}
         <button class="menu-item" data-go="/figs/lps" data-anim="space" style="width:100%;text-align:left"><span class="mi"><img src="./icons/lps.png" alt="" style="width:26px;height:26px;object-fit:contain"></span><span class="grow">My LPS</span><span class="mr">${Object.keys(((state.figs || {}).lps || {}).own || {}).length} pets</span></button>
         <button class="menu-item" data-go="/figs/sa" data-anim="space" style="width:100%;text-align:left"><span class="mi"><img src="./icons/sa.png" alt="" style="width:26px;height:26px;object-fit:contain"></span><span class="grow">My Sonny Angels</span><span class="mr">${Object.keys(((state.figs || {}).sa || {}).own || {}).length} angels</span></button>
+        <button class="menu-item" data-act="pics" style="width:100%;text-align:left"><span class="mi">🖼️</span><span class="grow">LPS &amp; Sonny Angel pictures</span><span class="mr" data-picstate>${picLabel()}</span></button>
         <div class="menu-item"><span class="mi">${icon.heart}</span><span class="grow">Little love notes</span>${toggle('loveNotes', s.loveNotes)}</div>
         <div class="menu-item"><span class="mi">♪</span><span class="grow">Sounds</span>${toggle('sounds', s.sounds)}</div>
         <button class="menu-item" data-go="/library?seg=places" data-anim="fade"><span class="mi">${icon.pin}</span>Rooms &amp; shelves<span class="mr">${Object.keys(state.shelves).length}</span></button>
@@ -141,6 +146,12 @@ export const actions = {
     heartTaps++; clearTimeout(heartTimer); heartTimer = setTimeout(() => { heartTaps = 0; }, 1500);
     el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 300 });
     if (heartTaps >= 5) { heartTaps = 0; go('/love'); } else if (heartTaps === 1) showLove(null, { x: el.getBoundingClientRect().left, y: el.getBoundingClientRect().top });
+  },
+  pics: async () => {
+    if (picState.ok) { toast('Every picture is already saved on this phone ✨'); return; }
+    toast('Saving the pictures on this phone — best on Wi-Fi');
+    const ok = await saveAllPictures();
+    toast(ok ? 'All pictures saved — they\'ll open instantly now ✨' : 'Some pictures didn\'t save — try again on Wi-Fi');
   },
   recap: () => import('../recap.js').then((m) => m.recapSheet()),
   install: () => import('./welcome.js').then((m) => m.installHelp()),

@@ -89,7 +89,7 @@ export async function openFigScanner(kind, opts = {}) {
       const [idx] = await Promise.all([loadIndex(kind), loadModel()]);
       const q = await features(source, w, h);
       const c = catalogue(kind);
-      const ids = c.items.map((x) => x.id);
+      const ids = c.idxIds || c.items.map((x) => x.id); // the finder's fingerprints follow the original catalogue order
       let ranked = rank(q, idx, ids, WEIGHTS[kind]);
       // a little nudge towards the series she's scanning from or already collects
       const mine = new Set(Object.keys(figState(kind).own).map((id) => c.byId[id] && c.byId[id].g).filter(Boolean));

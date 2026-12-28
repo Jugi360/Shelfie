@@ -31,7 +31,7 @@ It's a **web app (PWA)**. It installs onto an iPhone's Home Screen and runs like
 
 ## Secret bits (for Dziugas)
 
-- **Love notes:** on the **You** page, tap the little ♥ at the bottom ("made with ♥ by Dziugas") **5 times quickly**. That opens the secret editor, where you can add, edit or delete messages and set how often they appear (default: about 1 in 15 taps).
+- **Love notes:** on the **You** page, tap the little ♥ at the bottom ("made with ♥ by Dziugas") **5 times quickly**. That opens the secret editor, where you can add, edit or delete messages and set how often they appear (default: about 1 in 15 taps). Once sync is on, the slider is on Dziugas's phone: **Random love notes → How often**. It reaches her phone the next time she opens Shelfie.
 - **The book deal:** You → *Book reward*. Set how many books earn a gift and who buys it.
 
 ## New in 1.9 📚

@@ -18,6 +18,7 @@ let partner = null;     // what Dziugas can see: { kind: data }
 let partnerUpdated = {}; // kind -> updated_at
 let lovePool = [];      // [{id, text, sort}]
 let loveSent = [];      // recent "send now" notes, for his history
+let loveRate = null;    // how often random notes pop up (about 1 in N taps), set from his phone
 let lastSync = 0, syncState = 'idle', syncTimer = 0, unsubCommit = null, channel = null;
 const listeners = new Set();
 export function onCloud(fn) { listeners.add(fn); return () => listeners.delete(fn); }
@@ -34,6 +35,7 @@ export const cloud = {
   partnerName(role) { return partnerNames[role] || (role === 'owner' ? 'Austeja' : 'Dziugas'); },
   get lovePool() { return lovePool; },
   get loveSent() { return loveSent; },
+  get loveRate() { return loveRate || 15; },
   get lastSync() { return lastSync; },
   get syncState() { return syncState; },
 };
@@ -109,7 +111,7 @@ async function afterSignIn(user) {
 export async function signOut() {
   try { await sb?.auth.signOut(); } catch (e) {}
   try { channel && sb?.removeChannel(channel); } catch (e) {}
-  channel = null; me = null; sharing = null; partner = null; lovePool = []; loveSent = [];
+  channel = null; me = null; sharing = null; partner = null; lovePool = []; loveSent = []; loveRate = null;
   unsubCommit && unsubCommit(); unsubCommit = null;
   state.settings.cloudRole = null;
   try { localStorage.removeItem('shelfie-synced'); localStorage.removeItem('shelfie-auth'); } catch (e) {}
@@ -220,9 +222,34 @@ export async function syncNow(force) {
   try { await syncing; } finally { syncing = null; }
 }
 
+// How often: kept as one already-delivered row whose sort is 7000 + N, so the database needs no changes
+// and nothing ever pops up because of it.
+const RATE = 7000;
+async function fetchLoveRate() {
+  const c = await client();
+  const { data, error } = await c.from('love').select('id,sort').eq('kind', 'now').gte('sort', RATE).order('created_at', { ascending: false }).limit(1);
+  if (error) throw friendly(error);
+  const row = data && data[0];
+  if (row) loveRate = Math.max(3, Math.min(60, row.sort - RATE));
+  return row || null;
+}
+export async function setLoveRate(n) {
+  const rate = Math.max(3, Math.min(60, Math.round(n)));
+  const c = await client();
+  const row = await fetchLoveRate();
+  const t = new Date().toISOString();
+  const { error } = row ? await c.from('love').update({ sort: RATE + rate }).eq('id', row.id)
+    : await c.from('love').insert({ kind: 'now', text: '💕', sort: RATE + rate, delivered_at: t, seen_at: t });
+  if (error) throw friendly(error);
+  loveRate = rate; emit();
+}
+
 // love notes arriving on her phone
 async function pullLovePool() {
   const c = await client();
+  try {
+    if (await fetchLoveRate() && state.settings.loveRate !== loveRate) { state.settings.loveRate = loveRate; commit({ silent: true }); }
+  } catch (e) { console.warn('love rate', e); }
   const { data, error } = await c.from('love').select('id,text,sort').eq('kind', 'pool').order('sort', { ascending: true });
   if (error || !data) return;
   lovePool = data;
@@ -256,7 +283,7 @@ function listenOwner() {
   channel = sb.channel('shelfie-owner')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'love' }, (p) => {
       const n = p.new;
-      if (n.kind === 'now') { if (document.visibilityState === 'visible') showNow(n); }
+      if (n.kind === 'now' && !(n.sort >= RATE)) { if (document.visibilityState === 'visible') showNow(n); }
       else pullLovePool();
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'love' }, () => pullLovePool())
@@ -296,7 +323,8 @@ export async function loadLove() {
   const c = await client();
   const [{ data: pool }, { data: sent }] = await Promise.all([
     c.from('love').select('id,text,sort').eq('kind', 'pool').order('sort', { ascending: true }),
-    c.from('love').select('id,text,created_at,delivered_at,seen_at').eq('kind', 'now').order('created_at', { ascending: false }).limit(30),
+    c.from('love').select('id,text,created_at,delivered_at,seen_at').eq('kind', 'now').lt('sort', RATE).order('created_at', { ascending: false }).limit(30),
+    fetchLoveRate().catch(() => null),
   ]);
   lovePool = pool || []; loveSent = sent || [];
 }

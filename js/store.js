@@ -287,6 +287,20 @@ export function collectionProgress(id) {
   const read = bs.filter((b) => b.status === 'read' || (b.readCount || 0) > 0).length;
   return { total: c ? c.total : 0, owned, read, books: bs };
 }
+// Put a book in a collection: at the number asked for if it's free, otherwise in the first empty spot.
+// If every spot is taken the collection grows to fit. Returns the number it got.
+export function addToCollection(bookId, cid, want) {
+  const b = state.books[bookId], c = state.collections[cid];
+  if (!b || !c) return null;
+  const taken = new Set(collectionBooks(cid).filter((x) => x.id !== bookId).map((x) => x.collectionNo));
+  let n = want > 0 && !taken.has(want) ? want : 1;
+  while (taken.has(n)) n++;
+  b.collectionId = cid; b.collectionNo = n;
+  if (n > c.total) c.total = n;
+  if (c.completedAt && collectionProgress(cid).read < c.total) c.completedAt = null;
+  commit();
+  return n;
+}
 // returns true if this finish completed the collection
 export function checkCollectionComplete(bookId) {
   const b = state.books[bookId];

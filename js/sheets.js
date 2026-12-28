@@ -45,7 +45,7 @@ export function addFlowSheet({ data, existing, onClose, scanner }) {
     <p class="field mt"><span>Where should it go?</span></p>
     <div class="mt-s" data-statuses>${statusChips(draft.status)}</div>
     <div class="menu-list mt">
-      <button class="menu-item" data-coll><span class="mi">${icon.layers}</span><span>Part of a collection?</span><span class="mr" data-coll-label>No</span></button>
+      <button class="menu-item" data-coll><span class="mi">${icon.layers}</span><span>Part of a series or set?</span><span class="mr" data-coll-label>No</span></button>
       <button class="menu-item" data-place><span class="mi">${icon.pin}</span><span>Which shelf?</span><span class="mr" data-place-label>Not yet</span></button>
     </div>
     <button class="btn block mt" data-add>${icon.plus}<span>Add to Shelfie</span></button>`, { onClose: () => onClose && onClose(added), label: 'Add book' });
@@ -65,7 +65,7 @@ export function addFlowSheet({ data, existing, onClose, scanner }) {
     const b = addBook(payload);
     if (draft.shelfId) placeBookOnShelf(b.id, draft.shelfId);
     processCover(b.id);
-    added = true;
+    added = b; // the book itself, so the scanner can put it in a series
     haptic('success'); sound('done');
     confetti(0.35, { x: innerWidth / 2, y: innerHeight * 0.6 });
     toast(`Added “${b.title}” ♥`);
@@ -103,14 +103,15 @@ export function manualBookSheet({ isbn = '', title = '', onClose }) {
     if (!t) { toast('Give it a title first'); return; }
     const b = addBook({ title: t, authors: String(fd.get('author') || '').split(/\s*[,&]\s*/).filter(Boolean), pages: Math.max(0, parseInt(fd.get('pages'), 10) || 0), year: String(fd.get('year') || ''), isbn: normaliseISBN(fd.get('isbn')) || '', status: draft.status, readCount: draft.status === 'read' ? 1 : 0 });
     if (photo) await setOwnCover(b.id, photo); else processCover(b.id);
-    added = true; haptic('success'); sound('done');
+    added = b; haptic('success'); sound('done');
     toast(`Added “${b.title}” ♥`);
     s.close();
   };
   return s;
 }
 
-export function searchSheet({ onClose, onAdded } = {}) {
+// onOwned: what to do if she picks a book she already has (used when scanning a series)
+export function searchSheet({ onClose, onAdded, onOwned } = {}) {
   const s = openSheet(`<h2 class="sheet-title">Find a book</h2>
     <form class="search mt" data-f>${icon.search}<input type="search" name="q" placeholder="Title, author or ISBN" enterkeyhint="search" autocomplete="off" aria-label="Search for a book"></form>
     <div class="pick-list mt" data-res><p class="muted small center">Search by title and author for the best matches.</p></div>
@@ -159,9 +160,10 @@ export function searchSheet({ onClose, onAdded } = {}) {
     haptic('tap');
     const b = results[Number(r.dataset.i)];
     const dupe = b.isbn && books().find((x) => x.isbn === b.isbn);
-    addFlowSheet(dupe ? { existing: dupe, onClose: () => {} } : { data: b, onClose: (added) => { if (added) { onAdded && onAdded(); s.close(); } } });
+    if (dupe && onOwned) { s.close(); onOwned(dupe); return; }
+    addFlowSheet(dupe ? { existing: dupe, onClose: () => {} } : { data: b, onClose: (added) => { if (added) { onAdded && onAdded(added); s.close(); } } });
   });
-  s.body.querySelector('[data-manual]').onclick = () => manualBookSheet({ title: input.value.trim(), onClose: (added) => { if (added) { onAdded && onAdded(); s.close(); } } });
+  s.body.querySelector('[data-manual]').onclick = () => manualBookSheet({ title: input.value.trim(), onClose: (added) => { if (added) { onAdded && onAdded(added); s.close(); } } });
   return s;
 }
 

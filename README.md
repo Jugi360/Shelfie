@@ -34,6 +34,13 @@ It's a **web app (PWA)**. It installs onto an iPhone's Home Screen and runs like
 - **Love notes:** on the **You** page, tap the little ♥ at the bottom ("made with ♥ by Dziugas") **5 times quickly**. That opens the secret editor, where you can add, edit or delete messages and set how often they appear (default: about 1 in 15 taps).
 - **The book deal:** You → *Book reward*. Set how many books earn a gift and who buys it.
 
+## New in 1.9 📚
+
+- **Scan a series:** in the scanner, tap **Scan a series**, then scan the books one after another. They go into the same series, numbered in order, until she taps **Done**. She can name it, or Shelfie guesses the name from the titles (and uses "Book 3" in a title as the number).
+- **Finish panel:** drag to fix the order, tap a number to change it, say how many books the whole series has, and mark them all read / not read / want to read in one go.
+- **By series:** Library → Books → *By series* groups the books under each series, with empty spots for missing ones. The Collections tab now has separate *Series* and *Sets & boxes* sections.
+- Scanning from a series or set's own page adds straight into it. A book already in another set is never moved without asking.
+
 ## New in 1.8 ✨
 
 - **Instant pictures:** every LPS and Sonny Angel picture now ships inside Shelfie (about 11 MB) and is saved on the phone the first time she opens the app on Wi-Fi. After that nothing waits on the internet. You → *LPS & Sonny Angel pictures* shows the progress (or saves them right away).
@@ -90,6 +97,7 @@ css/app.css             all the styling (pastel theme, animations)
 js/app.js               screens, navigation and transitions
 js/store.js             all the data and saving
 js/scanner.js           camera, barcode scanning, shelf photos
+js/series.js            scanning a series: name guessing, start and finish panels
 js/sheets.js            all the slide-up panels
 js/views/*.js           each screen
 js/feel.js              haptics, sounds, confetti, love notes

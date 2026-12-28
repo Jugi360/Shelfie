@@ -1,5 +1,5 @@
 import { state, collectionProgress, collectionBooks, updateBook, addBook, deleteCollection, commit, books, authorsOf } from '../store.js';
-import { esc, icon, coverHTML, progressRing, openSheet, promptSheet, confirmSheet, toast, plural } from '../ui.js';
+import { esc, icon, coverHTML, progressRing, openSheet, promptSheet, confirmSheet, toast, plural, shortTitle } from '../ui.js';
 import { newCollectionSheet, bookPicker } from '../sheets.js';
 import { openScanner } from '../scanner.js';
 import { haptic, confetti } from '../feel.js';
@@ -31,7 +31,7 @@ export function render(ctx) {
     const st = tileState(b);
     const just = st === 'read' && !seen.has(b.id);
     if (just) justIds.push(b.id);
-    tiles.push(`<button class="ctile ${st} ${just ? 'just' : ''}" data-act="tile" data-no="${i}" style="--tc:${esc(darken(c.color))};${just ? `animation-delay:${400 + justIds.length * 160}ms` : ''}" aria-label="No. ${i}${b ? ': ' + esc(b.title) + ' (' + st + ')' : ': missing'}">${i}${b && c.total <= 40 ? `<small>${esc(b.title)}</small>` : ''}</button>`);
+    tiles.push(`<button class="ctile ${st} ${just ? 'just' : ''}" data-act="tile" data-no="${i}" style="--tc:${esc(darken(c.color))};${just ? `animation-delay:${400 + justIds.length * 160}ms` : ''}" aria-label="No. ${i}${b ? ': ' + esc(b.title) + ' (' + st + ')' : ': missing'}">${i}${b && c.total <= 40 ? `<small>${esc(shortTitle(b, c))}</small>` : ''}</button>`);
   }
   ctx.justIds = justIds;
   const pct = c.total ? p.read / c.total : 0;
@@ -89,7 +89,7 @@ export const actions = {
       if (a.dataset.a === 'pick') assign(cid, no);
       if (a.dataset.a === 'scan') {
         const before = new Set(books().map((x) => x.id));
-        openScanner({ mode: 'add', onDone: () => { const nb = books().filter((x) => !before.has(x.id)); if (nb.length) { updateBook(nb[nb.length - 1].id, { collectionId: cid, collectionNo: no }); toast('Added as No. ' + no + ' ✨'); } } });
+        openScanner({ mode: 'add', single: true, onDone: () => { const nb = books().filter((x) => !before.has(x.id)); if (nb.length) { updateBook(nb[nb.length - 1].id, { collectionId: cid, collectionNo: no }); toast('Added as No. ' + no + ' ✨'); } } });
       }
       if (a.dataset.a === 'wish') {
         const t = await promptSheet({ title: `What's No. ${no} called?`, label: 'Title', yes: 'Add to wishlist' });
@@ -108,16 +108,7 @@ export const actions = {
     let next = 1; while (taken.has(next) && next <= c.total) next++;
     assign(c.id, next <= c.total ? next : null);
   },
-  scan: (el, e, ctx) => {
-    const cid = ctx.params[0];
-    const before = new Set(books().map((x) => x.id));
-    openScanner({ mode: 'add', onDone: () => {
-      const nb = books().filter((x) => !before.has(x.id));
-      const taken = new Set(collectionBooks(cid).map((b) => b.collectionNo));
-      for (const b of nb) { let n = 1; while (taken.has(n)) n++; taken.add(n); updateBook(b.id, { collectionId: cid, collectionNo: n <= state.collections[cid].total ? n : null }); }
-      if (nb.length) toast(`${plural(nb.length, 'book')} added — tap a tile to fix numbers`);
-    } });
-  },
+  scan: (el, e, ctx) => openScanner({ mode: 'add', seriesId: ctx.params[0] }),
   edit: (el, e, ctx) => {
     const c = state.collections[ctx.params[0]];
     const s = openSheet(`<h2 class="sheet-title">${esc(c.name)}</h2><div class="stack mt"><button class="btn" data-a="edit">${icon.edit}<span>Edit name, size &amp; colour</span></button><button class="btn ghost" data-a="del" style="color:#C0394F">${icon.trash}<span>Delete collection</span></button><p class="tiny muted center">Deleting keeps the books — they just leave the collection.</p></div>`, { label: 'Collection options' });

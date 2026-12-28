@@ -1,11 +1,12 @@
 // The camera: barcode scanning (single, continuous, shelf-by-shelf) and guided shelf photos.
 import { wireTorch } from './torch.js';
-import { state, findByISBN, addBook, placeBookOnShelf, shelfPath, book as getBook } from './store.js';
+import { state, findByISBN, addBook, placeBookOnShelf, shelfPath, book as getBook, addCollection, addToCollection, updateCollection, setStatus, collectionBooks, notesFor, deleteBook } from './store.js';
 import { lookupISBN, normaliseISBN, isValidISBN13 } from './lookup.js';
 import { processCover } from './covers.js';
 import { haptic, sound } from './feel.js';
-import { esc, icon, coverHTML, hydratePhotos, toast, promptSheet } from './ui.js';
+import { esc, icon, coverHTML, hydratePhotos, toast, promptSheet, confirmSheet, plural, shortTitle } from './ui.js';
 import { addFlowSheet, searchSheet, manualBookSheet } from './sheets.js';
+import { seriesStartSheet, seriesDoneSheet, guessSeriesName, numberFromTitle } from './series.js';
 
 let active = null;
 
@@ -73,6 +74,7 @@ export async function openScanner(opts = {}) {
       <div class="scan-msg" role="alert"></div>
       <div class="scan-bottom">
         <div class="scan-feed" aria-live="polite"></div>
+        ${mode === 'shelf' || opts.single ? '' : '<div data-series></div>'}
         <div class="scan-actions">
           ${mode === 'shelf' ? '' : `<button class="btn small ${mode === 'bulk' ? 'on' : ''}" data-bulk>${icon.layers}<span>Non-stop</span></button>`}
           <button class="btn small" data-type>${icon.keyboard}<span>Type ISBN</span></button>
@@ -83,7 +85,7 @@ export async function openScanner(opts = {}) {
   document.body.classList.add('scanning');
   requestAnimationFrame(() => el.classList.add('open'));
   const video = el.querySelector('video');
-  const S = active = { orientPerm, el, mode, video, paused: false, stopped: false, lastCode: '', lastAt: 0, added: 0, shelfId: opts.shelfId, onPhoto: opts.onPhoto, onDone: opts.onDone };
+  const S = active = { orientPerm, el, mode, video, paused: false, stopped: false, lastCode: '', lastAt: 0, added: 0, shelfId: opts.shelfId, onPhoto: opts.onPhoto, onDone: opts.onDone, series: null, work: null };
 
   const close = () => {
     if (S.stopped) return; S.stopped = true;
@@ -94,7 +96,8 @@ export async function openScanner(opts = {}) {
     document.body.classList.remove('scanning');
     setTimeout(() => el.remove(), 360);
     active = null;
-    if (S.added && mode !== 'photo') toast(`${S.added} book${S.added > 1 ? 's' : ''} added 📚`);
+    if (S.series) { const ser = S.series; Promise.resolve(S.work).catch(() => {}).then(() => { if (ser.ids.length) finishSeries(ser); }); } // name and order it, even if she just closed the camera
+    else if (S.added && mode !== 'photo') toast(`${S.added} book${S.added > 1 ? 's' : ''} added 📚`);
     S.onDone && S.onDone(S.added);
   };
   S.close = close;
@@ -117,15 +120,26 @@ export async function openScanner(opts = {}) {
 
   // buttons
   const bulkBtn = el.querySelector('[data-bulk]');
+  S.hint = hint;
+  const sBox = el.querySelector('[data-series]');
+  if (sBox) {
+    sBox.onclick = (e) => {
+      if (e.target.closest('[data-series-on]')) { haptic('tap'); askSeries(S); }
+      if (e.target.closest('[data-series-done]')) { haptic('tap'); endSeries(S); }
+    };
+    seriesBar(S);
+    if (opts.seriesId && state.collections[opts.seriesId]) startSeries(S, { id: opts.seriesId });
+    else if (opts.askSeries) askSeries(S);
+  }
   if (bulkBtn) bulkBtn.onclick = () => { S.mode = S.mode === 'bulk' ? 'add' : 'bulk'; bulkBtn.classList.toggle('on', S.mode === 'bulk'); haptic('tap'); hint(S.mode === 'bulk' ? 'Non-stop mode: books are added as "to sort" — swipe them later' : 'Find the barcode', S.mode === 'bulk' ? 'Scan, scan, scan 💨' : null); };
   el.querySelector('[data-type]').onclick = async () => {
     S.paused = true; haptic('tap');
     const v = await promptSheet({ title: 'Type the ISBN', label: 'The number under the barcode (10 or 13 digits)', type: 'number', yes: 'Look it up' });
-    if (v) { const isbn = normaliseISBN(v); if (isbn) await handleCode(S, isbn, true); else { toast('That number doesn\'t look like an ISBN'); S.paused = false; } }
+    if (v) { const isbn = normaliseISBN(v); if (isbn) { S.work = handleCode(S, isbn, true); await S.work; if (S.mode !== 'add') S.paused = false; } else { toast('That number doesn\'t look like an ISBN'); S.paused = false; } }
     else S.paused = false;
   };
   const sb = el.querySelector('[data-search]');
-  if (sb) sb.onclick = () => { S.paused = true; haptic('tap'); searchSheet({ onClose: () => { S.paused = false; }, onAdded: () => { S.added++; } }); };
+  if (sb) sb.onclick = () => { S.paused = true; haptic('tap'); searchSheet({ onClose: () => { S.paused = false; }, onAdded: (b) => { S.added++; if (S.series) joinSeries(S, S.series, b, true); }, onOwned: S.series ? (b) => joinSeries(S, S.series, b, false) : null }); };
 
   // decoding loop
   const frame = el.querySelector('.scan-frame');
@@ -170,7 +184,6 @@ export async function openScanner(opts = {}) {
   requestAnimationFrame(tick);
 
   function hint(text, title) { const h = el.querySelector('.scan-hint'); if (h) h.innerHTML = (title ? `<b>${esc(title)}</b>` : '') + esc(text); }
-  S.hint = hint;
 }
 
 async function onCode(S, raw) {
@@ -184,7 +197,8 @@ async function onCode(S, raw) {
     S.hint && S.hint('That barcode isn\'t a book\'s ISBN. Look for the one that starts with 978 or 979 (sometimes inside the cover).', 'Hmm, not a book barcode');
     return;
   }
-  await handleCode(S, code);
+  S.work = handleCode(S, code);
+  await S.work;
 }
 
 async function handleCode(S, isbn, typed) {
@@ -196,6 +210,7 @@ async function handleCode(S, isbn, typed) {
   setTimeout(() => frame && frame.classList.remove('hit'), 700);
 
   const existing = findByISBN(isbn);
+  if (S.series) return scanIntoSeries(S, S.series, isbn, existing);
   const continuous = S.mode === 'bulk' || S.mode === 'shelf';
 
   if (continuous) {
@@ -237,11 +252,102 @@ async function handleCode(S, isbn, typed) {
   addFlowSheet({ data, onClose: (added) => done(added), scanner: S });
 }
 
-function feed(S, b, label) {
+// ---------- scanning a series ----------
+// S.series = { id, name, auto, ids, fresh } — the series itself is only made once the first book is in.
+function seriesBar(S) {
+  const box = S.el.querySelector('[data-series]'); if (!box) return;
+  const ser = S.series;
+  if (!ser) { box.innerHTML = `<button class="series-btn" data-series-on>${icon.books}<span>Scan a series</span></button>`; return; }
+  const c = ser.id && state.collections[ser.id];
+  box.innerHTML = `<div class="series-bar"><span class="sw" style="background:${esc(c ? c.color : '#F9D9E3')}">${ser.ids.length}</span><span class="grow"><b>${esc(c ? c.name : ser.name || 'New series')}</b><span>${ser.ids.length ? plural(ser.ids.length, 'book') + ' scanned' : c ? `${collectionBooks(c.id).length} of ${c.total} in here so far` : 'Scan the first book'}</span></span><button class="btn small" data-series-done>${ser.ids.length ? 'Done' : 'Cancel'}</button></div>`;
+}
+
+function askSeries(S) {
+  S.paused = true;
+  seriesStartSheet({ onStart: (what) => startSeries(S, what), onClose: () => { S.paused = false; } });
+}
+
+function startSeries(S, { id = null, name = '' }) {
+  S.series = { id, name, auto: !id && !name, ids: [], fresh: [], back: S.mode };
+  S.mode = 'series'; S.paused = false; S.lastAt = Date.now(); // a moment to move the last book away
+  S.el.classList.add('in-series');
+  const c = id && state.collections[id];
+  S.hint(c ? 'Every book you scan goes in here' : 'Then keep going — they all go in the same series', c ? c.name : 'Scan book 1');
+  seriesBar(S);
+}
+
+async function endSeries(S) {
+  if (S.ending) return; S.ending = true; S.paused = true;
+  try { await S.work; } catch (e) {} // a book may still be looking itself up
+  S.ending = false;
+  if (S.stopped) return; // she closed the camera meanwhile, which finishes the series too
+  const ser = S.series;
+  S.series = null; S.mode = ser.back;
+  S.el.classList.remove('in-series');
+  seriesBar(S);
+  const f = S.el.querySelector('.scan-feed'); if (f) f.innerHTML = '';
+  const ready = () => { S.paused = false; S.lastAt = Date.now(); S.hint && S.hint('It\'s on the back cover — fit it inside the frame', ser.ids.length ? 'Saved ♥ Scan another?' : 'Find the barcode'); };
+  if (ser.ids.length) finishSeries(ser, ready); else ready();
+}
+function finishSeries(ser, onClose) { seriesDoneSheet({ cid: ser.id, ids: ser.ids.slice(), fresh: ser.fresh.slice(), onClose }); }
+
+async function scanIntoSeries(S, ser, isbn, existing) {
+  if (existing) return joinSeries(S, ser, existing, false);
+  S.hint('Looking it up…', 'Found a barcode!');
+  let data = null, offline = false;
+  try { data = await lookupISBN(isbn); } catch (e) { offline = true; }
+  if (!data && !offline && !S.stopped) { // not in the databases: she types the title, and it still joins the series
+    S.paused = true;
+    const b = await new Promise((r) => manualBookSheet({ isbn, onClose: r }));
+    S.paused = !!S.ending;
+    if (b) { S.added++; return joinSeries(S, ser, b, true); }
+    S.hint('Skipped that one. Scan the next book', 'No problem'); return;
+  }
+  const b = addBook(Object.assign({ isbn, status: 'unsorted' }, data || { title: offline ? 'Book ' + isbn : 'Unknown book', pendingLookup: offline }));
+  processCover(b.id);
+  S.added++;
+  return joinSeries(S, ser, b, true);
+}
+
+async function joinSeries(S, ser, b, isNew) {
+  const say = (text, title) => { if (!S.stopped && S.hint) S.hint(text, title); };
+  if (ser.id && !state.collections[ser.id]) { ser.id = null; }
+  if (ser.id && b.collectionId === ser.id && b.collectionNo) {
+    const found = b.status === 'wishlist' && !isNew; // it was on the wishlist, and now it's in her hands
+    if (found) { setStatus(b.id, 'unsorted'); ser.fresh.push(b.id); }
+    if ((found || isNew) && !ser.ids.includes(b.id)) { ser.ids.push(b.id); if (!S.stopped) feed(S, b, `No. ${b.collectionNo}`, state.collections[ser.id]); }
+    seriesBar(S); say(`It's No. ${b.collectionNo}. Scan the next one`, found ? 'The missing one! 🎉' : isNew ? 'Got it ✨' : 'Already in this series ♥'); return;
+  }
+  const other = b.collectionId && b.collectionId !== ser.id && state.collections[b.collectionId];
+  if (other && isNew) { say(`It went in ${other.name}. Scan the next one`, 'Got it ✨'); return; } // she chose that herself while adding it
+  if (other) { // a book lives in one collection at a time, so never move it without asking
+    S.paused = true;
+    const move = await confirmSheet({ title: `Move it from ${other.name}?`, text: `“${b.title}” is already in ${other.name}. A book can only be in one series or set.`, yes: 'Move it', no: 'Leave it' });
+    S.paused = !!S.ending;
+    if (!move) { say('Left where it was. Scan the next one', 'Okay'); return; }
+  }
+  if (b.status === 'wishlist' && !isNew) { setStatus(b.id, 'unsorted'); ser.fresh.push(b.id); } // it's in her hands now
+  const list = () => ser.ids.map(getBook).filter(Boolean);
+  if (!ser.id) ser.id = addCollection({ name: ser.name || guessSeriesName([b]), kind: 'series', total: 1 }).id;
+  const c = state.collections[ser.id];
+  let no = c.kind === 'series' ? numberFromTitle(b) : null;
+  // a missing book she wrote on the wishlist by name: the real one takes its place
+  const flat = (t) => String(t).toLowerCase().replace(/^(the|a|an) /, '').replace(/[^\p{L}\p{N}]/gu, '');
+  const wish = collectionBooks(ser.id).find((x) => x.id !== b.id && x.status === 'wishlist' && !x.isbn && flat(x.title) === flat(b.title) && !notesFor(x.id).length);
+  if (wish) { no = wish.collectionNo; deleteBook(wish.id); }
+  const n = addToCollection(b.id, ser.id, no);
+  ser.ids.push(b.id);
+  if (isNew && b.status === 'unsorted') ser.fresh.push(b.id);
+  if (ser.auto) updateCollection(ser.id, { name: guessSeriesName(list()) });
+  if (!S.stopped) { feed(S, b, `No. ${n}`, c); seriesBar(S); }
+  say(`“${b.title}” is No. ${n}. Scan the next one`, 'Got it ✨');
+}
+
+function feed(S, b, label, coll) {
   const f = S.el.querySelector('.scan-feed'); if (!f) return;
   const d = document.createElement('div');
   d.className = 'sf';
-  d.innerHTML = `${coverHTML(b)}<span>${esc(label)} · ${esc(b.title)}</span>`;
+  d.innerHTML = `${coverHTML(b)}<span>${esc(label)} · ${esc(coll ? shortTitle(b, coll) : b.title)}</span>`;
   f.prepend(d);
   hydratePhotos(d);
   while (f.children.length > 12) f.lastChild.remove();

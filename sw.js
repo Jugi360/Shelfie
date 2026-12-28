@@ -1,6 +1,6 @@
 // Shelfie service worker: makes the app open instantly and work offline.
 // Bump VERSION whenever you publish changes so phones pick up the new files.
-const VERSION = 'shelfie-v1.8.0';
+const VERSION = 'shelfie-v1.9.0';
 const SHELL = [
   './',
   './css/app.css',
@@ -23,6 +23,7 @@ const SHELL = [
   './js/recap.js',
   './js/sample.js',
   './js/scanner.js',
+  './js/series.js',
   './js/sheets-edit.js',
   './js/sheets.js',
   './js/store.js',

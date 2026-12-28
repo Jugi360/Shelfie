@@ -50,6 +50,17 @@ export const icon = {
 // ---------- covers ----------
 export function bookTint(b) { return (b && b.tint) || tintForTitle(b ? b.title : ''); }
 
+// Inside a series every title starts the same, so show the part that differs:
+// "Harry Potter and the Goblet of Fire" → "Goblet of Fire", "Catching Fire (Hunger Games, Book Two)" → "Catching Fire"
+export function shortTitle(b, c) {
+  const full = String(b.title || '');
+  const bare = full.replace(/\s*\([^)]*\)\s*$/, '').trim() || full;
+  const name = c && c.kind === 'series' ? String(c.name || '').trim() : '';
+  if (!name || bare.length <= name.length || !bare.toLowerCase().startsWith(name.toLowerCase()) || /[\p{L}\p{N}]/u.test(bare[name.length])) return bare;
+  const rest = bare.slice(name.length).replace(/^[\s:;,.\-–—]+/, '').replace(/^(and|&)\s+/i, '').replace(/^(the|a|an)\s+/i, '').trim();
+  return rest ? rest[0].toUpperCase() + rest.slice(1) : bare;
+}
+
 export function coverHTML(b, opts = {}) {
   const t = bookTint(b);
   const c = b && b.collectionId ? state.collections[b.collectionId] : null;

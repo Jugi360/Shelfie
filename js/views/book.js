@@ -1,5 +1,5 @@
 import { faceWhere } from './shelf.js';
-import { state, book as getBook, authorsOf, TAGS, STATUSES, setStatus, toggleTag, notesFor, bookPlace, updateBook, upNext, collectionProgress, placeBookOnShelf } from '../store.js';
+import { state, book as getBook, authorsOf, TAGS, STATUSES, setStatus, toggleTag, notesFor, bookPlace, updateBook, upNext, collectionProgress, placeBookOnShelf, isRead } from '../store.js';
 import { esc, icon, coverHTML, bookTint, stars, fmtDate, timeAgo, toast, pickPhoto, shrinkImage, hydratePhotos, reduceMotion } from '../ui.js';
 import { updatePageSheet, finishFlow, statusSheet, rateSheet, noteComposer, snapNote, collectionPicker, placePicker } from '../sheets.js';
 import { setOwnCover } from '../covers.js';
@@ -45,6 +45,7 @@ export function render(ctx) {
       <p class="by">${esc(authorsOf(b))}</p>
       <div class="row gap wrap" style="justify-content:center">
         <button class="status-pill" data-act="more">${esc(STATUSES[b.status].label)} ▾</button>
+        ${isRead(b) && b.status !== 'read' ? '<span class="status-pill" style="color:var(--mint-ink)">✓ Read before</span>' : ''}
         ${coll ? `<button class="status-pill" data-go="/collection/${coll.id}" style="color:var(--lilac-ink)">${esc(coll.name)}${b.collectionNo ? ' · No. ' + b.collectionNo : ''}</button>` : ''}
       </div>
       ${b.rating ? `<div>${stars(b.rating)}</div>` : ''}
@@ -93,7 +94,7 @@ function collMini(b, c) {
   const tiles = [];
   for (let i = startAt; i < startAt + Math.min(10, max); i++) {
     const x = byNo.get(i);
-    const cls = !x ? '' : x.status === 'read' || x.readCount ? 'read' : x.status === 'reading' ? 'reading' : x.status === 'wishlist' ? 'wish' : 'owned';
+    const cls = !x ? '' : isRead(x) ? 'read' : x.status === 'reading' ? 'reading' : x.status === 'wishlist' ? 'wish' : 'owned';
     tiles.push(`<span class="ctile ${cls}" style="--tc:var(--accent);${x && x.id === b.id ? 'outline:2px solid var(--ink);outline-offset:2px' : ''}">${i}</span>`);
   }
   return `<button class="card stack pressable" data-go="/collection/${c.id}" style="width:100%;text-align:left;gap:10px;background:${esc(c.color)}"><span class="row between"><b>${esc(c.name)}</b><span class="tiny" style="font-weight:700">${p.read}/${c.total} read</span></span><span class="tiles">${tiles.join('')}</span></button>`;
@@ -117,7 +118,7 @@ export const actions = {
   more: (el, e, ctx) => statusSheet(ctx.params[0]),
   start: (el, e, ctx) => { setStatus(ctx.params[0], 'reading'); haptic('success'); sound('soft'); toast('Happy reading 📖'); },
   want: (el, e, ctx) => { setStatus(ctx.params[0], 'want'); toast('Added to Up next ⭐'); },
-  got: (el, e, ctx) => { setStatus(ctx.params[0], 'unread'); haptic('success'); toast('Yay, a new book! 🎁'); },
+  got: (el, e, ctx) => { setStatus(ctx.params[0], getBook(ctx.params[0]).readCount ? 'read' : 'unread'); haptic('success'); toast('Yay, a new book! 🎁'); },
   again: (el, e, ctx) => { setStatus(ctx.params[0], 'reading'); toast('Round two 📖'); },
   rate: (el, e, ctx) => rateSheet(ctx.params[0]),
   tag: (el, e, ctx) => toggleTag(ctx.params[0], el.dataset.t),

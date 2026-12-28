@@ -1,4 +1,4 @@
-import { state, collectionProgress, collectionBooks, updateBook, addBook, deleteCollection, commit, books, authorsOf, kindWord } from '../store.js';
+import { state, collectionProgress, collectionBooks, updateBook, addBook, deleteCollection, commit, books, authorsOf, kindWord, isRead } from '../store.js';
 import { esc, icon, coverHTML, progressRing, openSheet, promptSheet, confirmSheet, toast, plural, shortTitle } from '../ui.js';
 import { newCollectionSheet, bookPicker } from '../sheets.js';
 import { openScanner } from '../scanner.js';
@@ -10,7 +10,7 @@ export const tab = 'library';
 
 function tileState(b) {
   if (!b) return '';
-  if (b.status === 'read' || b.readCount) return 'read';
+  if (isRead(b)) return 'read';
   if (b.status === 'reading') return 'reading';
   if (b.status === 'wishlist') return 'wish';
   return 'owned';

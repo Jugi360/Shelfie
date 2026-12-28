@@ -45,6 +45,8 @@ It's a **web app (PWA)**. It installs onto an iPhone's Home Screen and runs like
 
 **Series first (1.9.2):** everything is called a *series* now, and new ones start as a series. *Collection* is only for things like the Penguin Little Black Classics. Series that were saved as "sets" before are switched over once, automatically; the Penguin one stays a collection. To change one: open it → ✎ → Edit.
 
+**1.9.4:** a book changed back to "Not read yet" loses its tick everywhere, and its finish leaves the stats, the pages and the gift-book counter (with Undo). Every number on the You page can be tapped to see what's behind it, and finished books can be edited there: change the date, or say it isn't read.
+
 ## New in 1.8 ✨
 
 - **Instant pictures:** every LPS and Sonny Angel picture now ships inside Shelfie (about 11 MB) and is saved on the phone the first time she opens the app on Wi-Fi. After that nothing waits on the internet. You → *LPS & Sonny Angel pictures* shows the progress (or saves them right away).

@@ -8,7 +8,7 @@ import { showLove, haptic } from '../feel.js';
 import { cloud, addPoolNote, editPoolNote, deletePoolNote, resetPool, setLoveRate } from '../cloud.js';
 
 export const deep = true;
-const VERSION_LABEL = 'v1.9.3';
+const VERSION_LABEL = 'v1.9.4';
 export const noTabs = true;
 const isCloud = () => cloud.signedIn && cloud.role === 'viewer';
 

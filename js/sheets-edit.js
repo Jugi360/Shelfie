@@ -1,10 +1,11 @@
 // Edit a book's details by hand (title, author, pages, page you're on...).
-import { book as getBook, updateBook, setPage } from './store.js';
+import { book as getBook, updateBook, setPage, isRead, setFinishDate, dayKey } from './store.js';
 import { openSheet, esc, toast } from './ui.js';
 import { haptic } from './feel.js';
 
 export function editBookSheet(id) {
   const b = getBook(id); if (!b) return;
+  const last = (b.finishDates || [])[(b.finishDates || []).length - 1] || null;
   const s = openSheet(`<h2 class="sheet-title">Edit details</h2><form class="stack mt" data-f>
     <label class="field"><span>Title</span><input name="title" value="${esc(b.title)}" required autocomplete="off"></label>
     <label class="field"><span>Subtitle</span><input name="subtitle" value="${esc(b.subtitle || '')}" autocomplete="off"></label>
@@ -13,6 +14,7 @@ export function editBookSheet(id) {
     <label class="field grow"><span>Current page</span><input name="page" type="number" inputmode="numeric" min="0" value="${b.page || 0}"></label></div>
     <div class="row gap"><label class="field grow"><span>Year</span><input name="year" value="${esc(b.year || '')}" inputmode="numeric"></label>
     <label class="field grow"><span>Publisher</span><input name="publisher" value="${esc(b.publisher || '')}" autocomplete="off"></label></div>
+    ${isRead(b) ? `<label class="field"><span>Finished on</span><input name="fin" type="date" max="${dayKey()}" value="${last ? dayKey(last) : ''}"></label>` : ''}
     <button class="btn" type="submit">Save</button></form>`, { label: 'Edit details', tall: true });
   s.body.querySelector('[data-f]').onsubmit = (e) => {
     e.preventDefault();
@@ -23,6 +25,8 @@ export function editBookSheet(id) {
     const title = String(fd.get('title')).trim() || b.title;
     updateBook(id, { title, subtitle: String(fd.get('subtitle')).trim(), authors: String(fd.get('authors')).split(',').map((x) => x.trim()).filter(Boolean), pages, year: String(fd.get('year')).trim(), publisher: String(fd.get('publisher')).trim() }, { silent: true });
     if (page !== (b.page || 0)) setPage(id, page); else updateBook(id, {});
+    const fin = String(fd.get('fin') || '');
+    if (fin && fin <= dayKey() && fin !== (last ? dayKey(last) : '')) setFinishDate(id, last, new Date(fin + 'T12:00:00').getTime());
     haptic('success'); toast('Saved'); s.close();
   };
 }

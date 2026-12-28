@@ -475,6 +475,9 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
 /* ---------- stats ---------- */
 .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .stat { background: var(--card); border-radius: 20px; padding: 16px; box-shadow: var(--shadow-s); display: flex; flex-direction: column; gap: 4px; }
+.stat { text-align: left; position: relative; align-items: flex-start; }
+button.stat::after { content: '›'; position: absolute; top: 12px; right: 15px; font-size: 20px; line-height: 1; color: var(--muted-2); }
+button.tl { width: 100%; text-align: left; }
 .stat b { font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1.05; }
 .stat span { font-size: 12.5px; color: var(--muted); }
 .heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 4px; overflow-x: auto; padding-bottom: 4px; direction: rtl; scrollbar-width: none; }

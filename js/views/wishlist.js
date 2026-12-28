@@ -1,6 +1,6 @@
 // Her wishlist: search any book as you type (with covers), see straight away if she already owns it,
 // add it with one tap, and get "Picked for you" ideas from the authors and kinds of books she loves.
-import { state, books, addBook, authorsOf, STATUSES, byStatus } from '../store.js';
+import { state, books, addBook, authorsOf, STATUSES, byStatus, isRead } from '../store.js';
 import { esc, icon, coverHTML, hydratePhotos, openSheet, toast, plural } from '../ui.js';
 import { suggestBooks, searchAuthors, booksByAuthor } from '../lookup.js';
 import { processCover } from '../covers.js';
@@ -30,7 +30,7 @@ export function findOwned(b) {
 function badge(b) {
   const o = findOwned(b);
   if (!o) return '';
-  const label = o.status === 'wishlist' ? 'On your wishlist ♥' : o.status === 'read' || o.readCount ? 'You\'ve read it ✓' : o.status === 'reading' ? 'Reading now 📖' : 'On your shelf ✓';
+  const label = o.status === 'wishlist' ? 'On your wishlist ♥' : isRead(o) ? 'You\'ve read it ✓' : o.status === 'reading' ? 'Reading now 📖' : 'On your shelf ✓';
   return `<span class="own-badge ${o.status === 'wishlist' ? 'wish' : ''}">${label}</span>`;
 }
 

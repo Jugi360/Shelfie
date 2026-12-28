@@ -78,11 +78,12 @@ export async function load() {
     }
   } catch (e) { console.warn('load failed', e); }
   seriesFirst();
+  tidyUnread();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   return state;
 }
 
-export function replaceState(next) { state = Object.assign(blank(), next); state.settings = Object.assign(blank().settings, next.settings || {}); seriesFirst(); commit(); }
+export function replaceState(next) { state = Object.assign(blank(), next); state.settings = Object.assign(blank().settings, next.settings || {}); seriesFirst(); tidyUnread(); commit(); }
 
 // Once: "set" used to be the default, so her series were saved as sets. Everything becomes a series,
 // except a real collection like the Penguin Little Black Classics (or one with numbered look-alike covers).
@@ -132,6 +133,52 @@ export function shelfCounts() {
   ];
 }
 
+// Has she read it? The one answer every tick, tile and number uses. A book marked "Not read yet" never counts,
+// and one she's reading again (or wants to) still does.
+export const isRead = (b) => !!b && (b.status === 'read' || ((b.readCount || 0) > 0 && b.status !== 'unread' && b.status !== 'unsorted'));
+
+// "I haven't read this after all": take back everything finishing it did — the date, the pages it filled in,
+// the tick towards the gift book, a series marked complete. What's removed is kept in b.tookBack, and the
+// returned function puts it all back.
+const finishLog = (id, t) => state.log.filter((e) => e.bookId === id && (e.fin === t || Math.abs((e.t || 0) - t) < 2000));
+export function forgetFinish(id) {
+  const b = state.books[id];
+  if (!b || !((b.readCount || 0) > 0 || (b.finishDates || []).length)) return null;
+  const s = state.settings, c = b.collectionId && state.collections[b.collectionId];
+  const dates = b.finishDates || [];
+  const log = [...new Set(dates.flatMap((t) => finishLog(id, t)))];
+  const was = { book: Object.assign({}, b), reward: s.rewardProgress, done: c ? c.completedAt : null };
+  b.tookBack = { finishDates: dates, readCount: b.readCount, log };
+  state.log = state.log.filter((e) => !log.includes(e));
+  s.rewardProgress = Math.max(0, (s.rewardProgress || 0) - dates.length);
+  if (b.pages && b.page >= b.pages) b.page = Math.max(0, b.finishFrom != null ? b.finishFrom : log.length ? b.pages - log[log.length - 1].pages : 0);
+  Object.assign(b, { readCount: 0, finishDates: [], finishedAt: null, finishFrom: null });
+  if (b.status === 'read') b.status = 'unread';
+  if (c && c.completedAt && collectionProgress(c.id).read < c.total) c.completedAt = null;
+  return () => {
+    if (!state.books[id]) return;
+    delete state.books[id].tookBack;
+    Object.assign(state.books[id], was.book);
+    state.log.push(...log); s.rewardProgress = was.reward;
+    if (c && state.collections[c.id]) state.collections[c.id].completedAt = was.done;
+    normaliseReadingOrder(); normaliseQueue(); commit();
+  };
+}
+// Older versions left the tick on books that were changed back to "Not read yet".
+function tidyUnread() { for (const b of Object.values(state.books)) if (b.status === 'unread') forgetFinish(b.id); }
+
+// Change when a book was finished. was = the old date (or null to add one), t = the new one (null takes that one away).
+export function setFinishDate(id, was, t) {
+  const b = state.books[id]; if (!b) return;
+  const dates = (b.finishDates || []).filter((x) => x !== was);
+  if (was) for (const e of finishLog(id, was)) { if (t) { e.d = dayKey(t); e.fin = t; e.t = t; } else state.log = state.log.filter((x) => x !== e); }
+  if (t) dates.push(t); else b.readCount = Math.max(1, (b.readCount || 1) - 1);
+  b.finishDates = dates.sort((x, y) => x - y);
+  b.finishedAt = dates.length ? dates[dates.length - 1] : null;
+  b.readCount = Math.max(b.readCount || 0, dates.length, 1);
+  commit();
+}
+
 // ---------- mutations ----------
 export function addBook(data) {
   const id = uid();
@@ -162,6 +209,11 @@ export function setStatus(id, status) {
   if (!b) return { finished: false };
   const prev = b.status;
   if (prev === status) return { finished: false };
+  let undo = null;
+  if (status === 'unread') { // "Not read yet" means just that
+    undo = forgetFinish(id);
+    if (undo) b.page = 0;
+  }
   b.status = status;
   let finished = false;
   if (status === 'reading') {
@@ -175,10 +227,12 @@ export function setStatus(id, status) {
   if (status === 'read') {
     finished = prev === 'reading' || prev === 'want' || prev === 'unread' || prev === 'unsorted';
     if (prev === 'reading' || prev === 'want' || prev === 'unread') {
-      b.finishedAt = Date.now();
-      b.finishDates = (b.finishDates || []).concat(Date.now());
+      const now = Date.now();
+      b.finishedAt = now;
+      b.finishDates = (b.finishDates || []).concat(now);
+      b.finishFrom = b.page || 0;
       b.readCount = (b.readCount || 0) + 1;
-      if (b.pages && b.page < b.pages && prev === 'reading') logPages(id, b.pages - b.page);
+      if (b.pages && b.page < b.pages && prev === 'reading') logPages(id, b.pages - b.page, now);
       if (b.pages) b.page = b.pages;
       bumpReward();
     } else {
@@ -189,7 +243,7 @@ export function setStatus(id, status) {
   normaliseReadingOrder();
   normaliseQueue();
   commit();
-  return { finished };
+  return { finished, undo };
 }
 
 export function finishBook(id) {
@@ -222,9 +276,9 @@ export function reorder(kind, ids) {
   commit();
 }
 
-export function logPages(bookId, pages) {
+export function logPages(bookId, pages, fin) {
   if (!pages) return;
-  state.log.push({ d: dayKey(), t: Date.now(), bookId, pages });
+  state.log.push(Object.assign({ d: dayKey(), t: Date.now(), bookId, pages }, fin ? { fin } : {}));
 }
 
 export function setPage(id, page) {
@@ -301,7 +355,7 @@ export function collectionProgress(id) {
   const c = state.collections[id];
   const bs = collectionBooks(id);
   const owned = bs.filter((b) => b.status !== 'wishlist').length;
-  const read = bs.filter((b) => b.status === 'read' || (b.readCount || 0) > 0).length;
+  const read = bs.filter(isRead).length;
   return { total: c ? c.total : 0, owned, read, books: bs };
 }
 // Put a book in a collection: at the number asked for if it's free, otherwise in the first empty spot.
@@ -450,7 +504,7 @@ export function bookPlace(bookId) {
 // ---------- stats ----------
 export function finishedInYear(y = new Date().getFullYear()) {
   const out = [];
-  for (const b of books()) for (const t of b.finishDates || []) if (new Date(t).getFullYear() === y) out.push({ book: b, t });
+  for (const b of books()) if (isRead(b)) for (const t of b.finishDates || []) if (new Date(t).getFullYear() === y) out.push({ book: b, t });
   return out.sort((a, b) => a.t - b.t);
 }
 export function pagesByDay() {

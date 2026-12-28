@@ -1,7 +1,8 @@
-import { state, commit, books, finishedInYear, pagesByDay, streak, dayKey, authorsOf, byStatus, wipeEverything, rewardReady } from '../store.js';
+import { state, commit, books, finishedInYear, pagesByDay, streak, dayKey, authorsOf, byStatus, wipeEverything, rewardReady, isRead } from '../store.js';
 import { esc, icon, progressRing, promptSheet, confirmSheet, toast, plural, openSheet } from '../ui.js';
 import { haptic, showLove, confetti } from '../feel.js';
 import { rewardSheet } from '../sheets.js';
+import * as Stats from '../stats-sheets.js';
 import { go } from '../app.js';
 import { cloudCardHTML, cloudActions } from '../cloud-ui.js';
 
@@ -32,7 +33,7 @@ function heatmap() {
   for (let d = new Date(end); d >= start; d.setDate(d.getDate() - 1)) {
     const k = dayKey(d); const p = m[k] || 0;
     const l = p === 0 ? '' : p < 15 ? 'l1' : p < 35 ? 'l2' : p < 70 ? 'l3' : 'l4';
-    cells.push(`<i class="${l} ${k === dayKey() ? 'today' : ''}" title="${k}: ${p} pages"></i>`);
+    cells.push(`<i class="${l} ${k === dayKey() ? 'today' : ''}" title="${k}: ${p} pages" ${p ? `data-act="day" data-d="${k}"` : ''}></i>`);
   }
   // rows are days of week; we render newest-first in a right-to-left grid so today sits at the right edge
   const pad = 6 - end.getDay();
@@ -45,15 +46,15 @@ function monthBars(year) {
   const max = Math.max(1, ...counts);
   const now = new Date();
   const names = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
-  return counts.map((c, i) => `<div class="b ${year === now.getFullYear() && i === now.getMonth() ? 'now' : ''}"><em>${c || ''}</em><i style="height:${Math.max(4, c / max * 100)}%;animation-delay:${i * 40}ms"></i><span>${names[i]}</span></div>`).join('');
+  return counts.map((c, i) => `<div ${c ? `data-act="month" data-m="${i}" role="button" aria-label="${c} finished"` : ''} class="b ${year === now.getFullYear() && i === now.getMonth() ? 'now' : ''}"><em>${c || ''}</em><i style="height:${Math.max(4, c / max * 100)}%;animation-delay:${i * 40}ms"></i><span>${names[i]}</span></div>`).join('');
 }
 
 function topAuthors() {
   const m = {};
-  for (const b of books()) if (b.status === 'read' || b.readCount) for (const a of b.authors || []) m[a] = (m[a] || 0) + 1;
+  for (const b of books()) if (isRead(b)) for (const a of b.authors || []) m[a] = (m[a] || 0) + 1;
   const top = Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const max = top.length ? top[0][1] : 1;
-  return top.map(([a, n]) => `<div class="tl"><span style="width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a)}</span><span class="grow"><i style="width:${n / max * 100}%"></i></span><b class="small">${n}</b></div>`).join('') || '<p class="small muted">Finish a few books to see your favourite authors.</p>';
+  return top.map(([a, n]) => `<button class="tl" data-act="author" data-a="${esc(a)}"><span style="width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a)}</span><span class="grow"><i style="width:${n / max * 100}%"></i></span><b class="small">${n}</b></button>`).join('') || '<p class="small muted">Finish a few books to see your favourite authors.</p>';
 }
 
 const toggle = (key, on) => `<button class="toggle ${on ? 'on' : ''}" data-act="toggle" data-k="${key}" role="switch" aria-checked="${on}" aria-label="${key}"></button>`;
@@ -73,7 +74,7 @@ export function render() {
       <button class="icon-btn" data-act="name" aria-label="Your name">${icon.edit}</button></header>
 
     <div class="card row gap" style="padding:20px">
-      ${progressRing(s.goal ? fin.length / s.goal : 0, 104, 11, `<span class="serif" style="font-size:28px">${fin.length}</span><span class="tiny muted" style="font-weight:500">of ${s.goal}</span>`)}
+      <button data-act="show" data-w="finished" class="pressable" aria-label="Books finished this year">${progressRing(s.goal ? fin.length / s.goal : 0, 104, 11, `<span class="serif" style="font-size:28px">${fin.length}</span><span class="tiny muted" style="font-weight:500">of ${s.goal}</span>`)}</button>
       <div class="grow stack" style="gap:6px"><b>${y} reading goal</b><span class="small muted">${pace}</span><button class="link" data-act="goal" style="text-align:left">Change goal</button></div>
     </div>
 
@@ -84,15 +85,15 @@ export function render() {
     <section class="section">${cloudCardHTML()}</section>
 
     <section class="section"><div class="stat-grid">
-      <div class="stat"><b>${fin.length}</b><span>books finished in ${y}</span></div>
-      <div class="stat"><b>${pagesYear.toLocaleString()}</b><span>pages read in ${y}</span></div>
-      <div class="stat"><b>${streak()}<small style="font-size:16px"> 🔥</small></b><span>day streak · best ${longestStreak()}</span></div>
-      <div class="stat"><b>${avg}<small style="font-size:16px"> ★</small></b><span>average rating</span></div>
-      <div class="stat"><b>${books().filter((b) => b.status !== 'wishlist').length}</b><span>books on your shelves</span></div>
-      <div class="stat"><b>${Object.keys(state.notes).length}</b><span>notes &amp; quotes saved</span></div>
+      <button class="stat pressable" data-act="show" data-w="finished"><b>${fin.length}</b><span>books finished in ${y}</span></button>
+      <button class="stat pressable" data-act="show" data-w="pages"><b>${pagesYear.toLocaleString()}</b><span>pages read in ${y}</span></button>
+      <button class="stat pressable" data-act="show" data-w="days"><b>${streak()}<small style="font-size:16px"> 🔥</small></b><span>day streak · best ${longestStreak()}</span></button>
+      <button class="stat pressable" data-act="show" data-w="rated"><b>${avg}<small style="font-size:16px"> ★</small></b><span>average rating</span></button>
+      <button class="stat pressable" data-act="show" data-w="shelves"><b>${books().filter((b) => b.status !== 'wishlist').length}</b><span>books on your shelves</span></button>
+      <button class="stat pressable" data-go="/notes"><b>${Object.keys(state.notes).length}</b><span>notes &amp; quotes saved</span></button>
     </div></section>
 
-    <section class="section"><div class="section-head"><h2>Reading calendar</h2><span class="tiny muted">pages per day</span></div>
+    <section class="section"><div class="section-head"><h2>Reading calendar</h2><span class="tiny muted">tap a day to see it</span></div>
       <div class="card"><div class="heat" aria-label="Reading calendar">${heatmap()}</div>
       <div class="row gap tiny muted mt-s" style="justify-content:flex-end">Less <span class="heat" style="direction:ltr;grid-template-rows:1fr;display:flex;gap:3px"><i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i></span> More</div></div></section>
 
@@ -129,6 +130,10 @@ export function render() {
 
 export const actions = {
   ...cloudActions,
+  show: (el) => { haptic('tap'); Stats[el.dataset.w](); },
+  month: (el) => { haptic('tap'); Stats.finished(new Date().getFullYear(), Number(el.dataset.m)); },
+  day: (el) => { haptic('tap'); Stats.day(el.dataset.d); },
+  author: (el) => { haptic('tap'); Stats.author(el.dataset.a); },
   name: async () => { const v = await promptSheet({ title: 'What should Shelfie call you?', value: state.settings.name, label: 'Your name', yes: 'Save' }); if (v !== null) { state.settings.name = v; commit(); } },
   goal: async () => { const v = await promptSheet({ title: `Books to read in ${new Date().getFullYear()}`, value: String(state.settings.goal), type: 'number', label: 'Yearly goal', yes: 'Set goal' }); const n = parseInt(v, 10); if (n > 0 && n < 1000) { state.settings.goal = n; commit(); toast('Goal set — you\'ve got this ✨'); } },
   reward: () => {

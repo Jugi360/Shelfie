@@ -2,7 +2,7 @@
 import {
   state, addBook, updateBook, setStatus, setPage, toggleTag, deleteBook, book as getBook, books, authorsOf, TAGS, STATUSES,
   addNote, updateNote, deleteNote, addCollection, collectionBooks, collectionProgress, checkCollectionComplete, placeBookOnShelf,
-  addRoom, addCase, addShelf, readingNow, upNext, reorder, rewardReady, claimReward, rememberBarcode, findByISBN, kindWord, savePhoto, COLLECTION_COLORS, finishBook, logPages, commit,
+  addRoom, addCase, addShelf, readingNow, upNext, reorder, rewardReady, claimReward, rememberBarcode, findByISBN, kindWord, forgetFinish, savePhoto, COLLECTION_COLORS, finishBook, logPages, commit,
 } from './store.js';
 import { openSheet, esc, icon, coverHTML, hydratePhotos, toast, stars, makeSortable, promptSheet, confirmSheet, pickPhoto, shrinkImage, $, $$ } from './ui.js';
 import { haptic, sound, confetti, showLove } from './feel.js';
@@ -316,6 +316,14 @@ export function rewardSheet() {
 }
 
 // ---------- status ----------
+function againOrNot(b) {
+  return new Promise((resolve) => {
+    const s = openSheet(`<h2 class="sheet-title">Have you read it before?</h2><p class="muted">“${esc(b.title)}” is marked as read.</p>
+      <div class="stack mt"><button class="btn" data-a="again">Yes, I'm reading it again</button><button class="btn ghost" data-a="not">No, I haven't finished it yet</button></div>`, { onClose: (r) => resolve(r || null), label: 'Read before?' });
+    s.body.onclick = (e) => { const a = e.target.closest('[data-a]'); if (a) { haptic('tap'); s.close(a.dataset.a); } };
+  });
+}
+
 export function statusSheet(id) {
   const b = getBook(id); if (!b) return;
   const s = openSheet(`<h2 class="sheet-title">Move “${esc(b.title)}”</h2><div class="menu-list mt">
@@ -328,8 +336,14 @@ export function statusSheet(id) {
       const st = r.dataset.s;
       s.close();
       if (st === 'read' && b.status === 'reading') { finishFlow(id); return; }
-      setStatus(id, st);
-      toast(st === 'reading' ? 'Moved to Reading now 📖' : `Moved to ${STATUS_CHOICES.find((x) => x[0] === st)[1]}`);
+      let undo = null;
+      if (b.status === 'read' && (st === 'reading' || st === 'want')) { // reading it again, or was "Read" a slip?
+        const a = await againOrNot(b); if (!a) return;
+        if (a === 'not') undo = forgetFinish(id);
+      }
+      const r2 = setStatus(id, st);
+      undo = undo || r2.undo;
+      toast(st === 'reading' ? 'Moved to Reading now 📖' : `Moved to ${STATUS_CHOICES.find((x) => x[0] === st)[1]}`, undo ? { action: 'Undo', onAction: undo, ms: 5000 } : {});
       return;
     }
     if (e.target.closest('[data-del]')) {

@@ -1,4 +1,4 @@
-import { state, books, authorsOf, TAGS, STATUSES, collectionProgress, byStatus } from '../store.js';
+import { state, books, authorsOf, TAGS, STATUSES, collectionProgress, byStatus, isRead } from '../store.js';
 import { esc, icon, coverHTML, plural, shortTitle } from '../ui.js';
 import { newCollectionSheet, placePicker, searchSheet } from '../sheets.js';
 import { openScanner } from '../scanner.js';
@@ -58,7 +58,7 @@ function seriesHTML(list) {
     if (!bs.length) return '';
     const p = collectionProgress(c.id);
     const have = new Set(p.books.map((b) => b.collectionNo));
-    const items = bs.map((b) => ({ no: b.collectionNo ?? 9999, html: `<button class="gbook pressable ${b.status === 'wishlist' ? 'wish' : ''}" data-go="/book/${b.id}">${b.status === 'read' || b.readCount ? '<span class="badge" aria-label="Read">✓</span>' : ''}${coverHTML(b)}<span class="gt">${esc(shortTitle(b, c))}</span><span class="ga">${b.collectionNo ? 'No. ' + b.collectionNo : 'No number yet'}</span></button>` }));
+    const items = bs.map((b) => ({ no: b.collectionNo ?? 9999, html: `<button class="gbook pressable ${b.status === 'wishlist' ? 'wish' : ''}" data-go="/book/${b.id}">${isRead(b) ? '<span class="badge" aria-label="Read">✓</span>' : ''}${coverHTML(b)}<span class="gt">${esc(shortTitle(b, c))}</span><span class="ga">${b.collectionNo ? 'No. ' + b.collectionNo : 'No number yet'}</span></button>` }));
     if (!query && c.total <= 30) for (let n = 1; n <= c.total; n++) if (!have.has(n)) items.push({ no: n, html: `<button class="gbook gap" data-go="/collection/${c.id}" aria-label="No. ${n} is missing"><span class="gap-cover">${n}</span><span class="gt muted">Missing</span><span class="ga">No. ${n}</span></button>` });
     items.sort((a, b) => a.no - b.no);
     return `<section class="sgroup"><button class="sgroup-head" data-go="/collection/${c.id}"><i style="background:${esc(c.color)}"></i><span class="grow"><b>${esc(c.name)}</b><span>${p.owned} of ${c.total} on the shelf · ${p.read} read</span></span>${c.completedAt ? '<span class="done-badge">✓</span>' : ''}<span class="chev">${icon.back}</span></button>

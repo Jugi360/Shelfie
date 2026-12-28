@@ -1,4 +1,4 @@
-import { state, collectionProgress, collectionBooks, updateBook, addBook, deleteCollection, commit, books, authorsOf } from '../store.js';
+import { state, collectionProgress, collectionBooks, updateBook, addBook, deleteCollection, commit, books, authorsOf, kindWord } from '../store.js';
 import { esc, icon, coverHTML, progressRing, openSheet, promptSheet, confirmSheet, toast, plural, shortTitle } from '../ui.js';
 import { newCollectionSheet, bookPicker } from '../sheets.js';
 import { openScanner } from '../scanner.js';
@@ -18,7 +18,7 @@ function tileState(b) {
 
 export function render(ctx) {
   const c = state.collections[ctx.params[0]];
-  if (!c) return `<div class="top-nav"><button class="icon-btn" data-back aria-label="Back">${icon.back}</button></div><div class="empty"><h3>Collection not found</h3></div>`;
+  if (!c) return `<div class="top-nav"><button class="icon-btn" data-back aria-label="Back">${icon.back}</button></div><div class="empty"><h3>This one isn't here any more</h3></div>`;
   const p = collectionProgress(c.id);
   const byNo = new Map();
   const loose = [];
@@ -36,13 +36,13 @@ export function render(ctx) {
   ctx.justIds = justIds;
   const pct = c.total ? p.read / c.total : 0;
   const nextUp = c.kind === 'series' ? [...byNo.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]).find((b) => tileState(b) !== 'read') : null;
-  return `<div class="top-nav"><button class="icon-btn" data-back="/library?seg=collections" aria-label="Back">${icon.back}</button><h1>${esc(c.name)}</h1><button class="icon-btn" data-act="edit" aria-label="Edit collection">${icon.edit}</button></div>
+  return `<div class="top-nav"><button class="icon-btn" data-back="/library?seg=collections" aria-label="Back">${icon.back}</button><h1>${esc(c.name)}</h1><button class="icon-btn" data-act="edit" aria-label="Edit ${kindWord(c)}">${icon.edit}</button></div>
     <div class="stagger">
     <div class="coll-hero" style="--coll:${esc(c.color)}">
       ${progressRing(pct, 92, 10, `<span class="serif" style="font-size:24px">${p.read}</span><span class="tiny" style="font-weight:500">of ${c.total}</span>`)}
       <div class="grow stack" style="gap:6px"><b>${c.completedAt ? 'Complete! 🏆' : `${Math.round(pct * 100)}% read`}</b>
         <span class="small" style="color:#5A3646">${plural(p.owned, 'book')} owned · ${c.total - byNo.size} missing</span>
-        ${c.completedAt ? '<span class="done-badge">✓ Every one read</span>' : `<span class="tiny" style="color:#5A3646">${c.kind === 'series' ? 'A series — read in order' : 'A set'}</span>`}</div>
+        ${c.completedAt ? '<span class="done-badge">✓ Every one read</span>' : `<span class="tiny" style="color:#5A3646">${c.kind === 'series' ? 'A series — read in order' : 'A collection'}</span>`}</div>
     </div>
     ${nextUp ? `<button class="where pressable mt" data-go="/book/${nextUp.id}"><span class="pin">📖</span><span class="grow"><span class="tiny muted">Next in the series</span><br><b class="small">No. ${nextUp.collectionNo} · ${esc(nextUp.title)}</b></span></button>` : ''}
     <div class="legend mt"><span><i style="background:${esc(darken(c.color))}"></i>Read</span><span><i style="background:#fff;box-shadow:0 0 0 1px #E2C3CF"></i>Owned</span><span><i style="border:2px solid var(--accent);background:#fff"></i>Reading</span><span><i style="border:2px dashed #E2C3CF"></i>Missing</span></div>
@@ -111,11 +111,11 @@ export const actions = {
   scan: (el, e, ctx) => openScanner({ mode: 'add', seriesId: ctx.params[0] }),
   edit: (el, e, ctx) => {
     const c = state.collections[ctx.params[0]];
-    const s = openSheet(`<h2 class="sheet-title">${esc(c.name)}</h2><div class="stack mt"><button class="btn" data-a="edit">${icon.edit}<span>Edit name, size &amp; colour</span></button><button class="btn ghost" data-a="del" style="color:#C0394F">${icon.trash}<span>Delete collection</span></button><p class="tiny muted center">Deleting keeps the books — they just leave the collection.</p></div>`, { label: 'Collection options' });
+    const s = openSheet(`<h2 class="sheet-title">${esc(c.name)}</h2><div class="stack mt"><button class="btn" data-a="edit">${icon.edit}<span>Edit name, size &amp; colour</span></button><button class="btn ghost" data-a="del" style="color:#C0394F">${icon.trash}<span>Delete ${kindWord(c)}</span></button><p class="tiny muted center">Deleting keeps the books — they just leave the ${kindWord(c)}.</p></div>`, { label: 'Options' });
     s.body.onclick = async (ev) => {
       const a = ev.target.closest('[data-a]'); if (!a) return; s.close();
       if (a.dataset.a === 'edit') newCollectionSheet({ edit: c });
-      if (a.dataset.a === 'del' && await confirmSheet({ title: 'Delete this collection?', text: 'Your books stay in your library.', yes: 'Delete', danger: true })) { deleteCollection(c.id); back('/library?seg=collections'); }
+      if (a.dataset.a === 'del' && await confirmSheet({ title: `Delete this ${kindWord(c)}?`, text: 'Your books stay in your library.', yes: 'Delete', danger: true })) { deleteCollection(c.id); back('/library?seg=collections'); }
     };
   },
 };

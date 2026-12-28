@@ -68,7 +68,7 @@ function slotsChanged(s) { s.bookIds = s.slots.flatMap((x) => (x.kind === 'books
 export function facesHTML(shelf, findId) {
   syncSlots(shelf);
   const slots = shelf.slots || [];
-  if (!slots.length) return `<div class="spines faces" style="align-items:center;justify-content:center"><span class="small" style="color:#9C7A64;padding:40px 0;text-align:center">Covers facing out ✨<br>Add a book or a set below</span></div>`;
+  if (!slots.length) return `<div class="spines faces" style="align-items:center;justify-content:center"><span class="small" style="color:#9C7A64;padding:40px 0;text-align:center">Covers facing out ✨<br>Add a book or a series below</span></div>`;
   return `<div class="spines faces ${findId ? 'finding' : ''}" data-faces>${slots.map((sl, si) => {
     if (sl.kind === 'set') {
       const c = state.collections[sl.cid]; const bs = collectionBooks(sl.cid); const n = Math.max(bs.length, Math.min(c.total || 0, 40)) || 6;
@@ -140,7 +140,7 @@ export function render(ctx) {
       <div class="bookcase ${s.face ? 'face-case' : ''}">${s.face ? facesHTML(s, fb ? fb.id : null) : spinesHTML(s, fb ? fb.id : null)}</div>
       ${s.face && (s.slots || []).some((x) => x.kind === 'books' && x.ids.length > 1) ? '<p class="tiny muted center" style="margin-top:-4px">Tap the shelf to peek at the books standing behind ✨</p>' : ''}
       <div class="row gap"><button class="btn grow" data-act="scan">${icon.scan}<span>Scan shelf</span></button><button class="btn ghost grow" data-act="add">${icon.plus}<span>Add a book</span></button></div>
-      ${s.face ? `<button class="btn soft block" data-act="addset">📚 <span>Add a set (spines out)</span></button>` : s.bookIds.length >= 1 && !s.loose ? `<button class="btn soft block" data-act="stack">📚 <span>Books lying flat? Lay them down</span></button>` : ''}
+      ${s.face ? `<button class="btn soft block" data-act="addset">📚 <span>Add a series (spines out)</span></button>` : s.bookIds.length >= 1 && !s.loose ? `<button class="btn soft block" data-act="stack">📚 <span>Books lying flat? Lay them down</span></button>` : ''}
       <div class="card stack" style="gap:10px"><div class="row between"><b>Shelf photo${photos.length > 1 ? 's' : ''}</b><button class="link" data-act="photo">${photos.length ? '+ Another angle' : 'Take one'}</button></div>
         ${photos.length ? `<div class="photo-strip">${photos.map((id, i) => `<button data-act="photomenu" data-i="${i}" aria-label="Photo ${i + 1}"><img alt="Shelf photo ${i + 1}" data-photo="${esc(id)}" ${photoURLSync(id) ? `src="${photoURLSync(id)}"` : ''}></button>`).join('')}</div><p class="tiny muted">Long shelf? Take photos left to right — Shelfie lines them up.</p>` : '<p class="small muted">A photo lets “Find this book” zoom into your real shelf and make the book glow.</p>'}</div>
       ${s.face ? ((s.slots || []).length ? `<div class="section-head mt-s"><h2>Left to right</h2><span class="tiny muted">Drag to move a spot</span></div>
@@ -326,10 +326,10 @@ function slotSheet(shelfId, slotId) {
   if (sl.kind === 'set') {
     const c = state.collections[sl.cid];
     const bs = collectionBooks(sl.cid);
-    const sh = openSheet(`<h2 class="sheet-title">${esc(c.name)}</h2><p class="small muted">A set standing spine-out in the ${ordinal(s.slots.indexOf(sl) + 1)} spot · ${plural(bs.length, 'book')} of ${c.total || '?'}</p>
-      <div class="stack mt"><button class="btn" data-a="open">${icon.books}<span>Open the collection</span></button>
+    const sh = openSheet(`<h2 class="sheet-title">${esc(c.name)}</h2><p class="small muted">Standing spine-out in the ${ordinal(s.slots.indexOf(sl) + 1)} spot · ${plural(bs.length, 'book')} of ${c.total || '?'}</p>
+      <div class="stack mt"><button class="btn" data-a="open">${icon.books}<span>Open it</span></button>
       <div class="row gap"><button class="btn ghost grow" data-a="left">← Move left</button><button class="btn ghost grow" data-a="right">Move right →</button></div>
-      <button class="btn ghost" data-a="del" style="color:#C0394F">${icon.trash}<span>Take the set off this shelf</span></button></div>`, { label: c.name });
+      <button class="btn ghost" data-a="del" style="color:#C0394F">${icon.trash}<span>Take it off this shelf</span></button></div>`, { label: c.name });
     sh.body.onclick = (e) => {
       const a = e.target.closest('[data-a]'); if (!a) return;
       const i = s.slots.indexOf(slot());
@@ -381,9 +381,9 @@ function setPicker(shelfId) {
   const s = state.shelves[shelfId];
   const used = new Set((s.slots || []).filter((x) => x.kind === 'set').map((x) => x.cid));
   const colls = Object.values(state.collections).filter((c) => !used.has(c.id)).sort((a, b) => a.createdAt - b.createdAt);
-  const sh = openSheet(`<h2 class="sheet-title">Add a set</h2><p class="small muted">A box set or series standing spine-out between the covers — like the Penguin Little Black Classics.</p>
+  const sh = openSheet(`<h2 class="sheet-title">Add a series</h2><p class="small muted">A whole series standing spine-out between the covers. Works for your Penguin collection too.</p>
     <div class="pick-list mt">${colls.map((c) => `<button class="pick-row" data-c="${c.id}"><span class="cover" style="width:36px;background:${esc(c.color)}"></span><span class="grow"><span class="pt">${esc(c.name)}</span><br><span class="pa">${plural(collectionBooks(c.id).length, 'book')}</span></span></button>`).join('') || '<p class="small muted center">No collections yet — make one in Library → Collections.</p>'}</div>
-    <button class="btn soft block mt" data-new>${icon.plus}<span>New collection</span></button>`, { label: 'Add a set' });
+    <button class="btn soft block mt" data-new>${icon.plus}<span>New series</span></button>`, { label: 'Add a series' });
   const add = (cid) => { syncSlots(s); s.slots.push({ id: 'sl' + Math.random().toString(36).slice(2, 9), kind: 'set', cid }); slotsChanged(s); haptic('success'); sound('pop'); toast('Set added 📚'); };
   sh.body.addEventListener('click', (e) => { const r = e.target.closest('[data-c]'); if (r) { sh.close(); add(r.dataset.c); } });
   sh.body.querySelector('[data-new]').onclick = () => { sh.close(); import('../sheets.js').then((m) => m.newCollectionSheet({ onDone: (c) => add(c.id) })); };

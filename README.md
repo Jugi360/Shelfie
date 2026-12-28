@@ -41,6 +41,10 @@ It's a **web app (PWA)**. It installs onto an iPhone's Home Screen and runs like
 - **By series:** Library → Books → *By series* groups the books under each series, with empty spots for missing ones. The Collections tab now has separate *Series* and *Sets & boxes* sections.
 - Scanning from a series or set's own page adds straight into it. A book already in another set is never moved without asking.
 
+**1.9.2:** when a barcode isn't in the book lists, the "We couldn't find this one" panel has **Search by title**. The scanned barcode is remembered on the book she picks, so scanning that copy again finds it. Searching "title + author" together now puts the right book first.
+
+**Series first (1.9.2):** everything is called a *series* now, and new ones start as a series. *Collection* is only for things like the Penguin Little Black Classics. Series that were saved as "sets" before are switched over once, automatically; the Penguin one stays a collection. To change one: open it → ✎ → Edit.
+
 ## New in 1.8 ✨
 
 - **Instant pictures:** every LPS and Sonny Angel picture now ships inside Shelfie (about 11 MB) and is saved on the phone the first time she opens the app on Wi-Fi. After that nothing waits on the internet. You → *LPS & Sonny Angel pictures* shows the progress (or saves them right away).

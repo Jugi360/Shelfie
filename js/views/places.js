@@ -45,7 +45,7 @@ export const placeActions = {
     if (cart) { const s = addShelf(el.dataset.id, n); s.loose = true; commit(); haptic('success'); return; }
     const sh = openSheet(`<h2 class="sheet-title">How do the books stand?</h2><div class="stack mt">
       <button class="pick-row" data-k="spines"><span style="font-size:30px">📕</span><span class="grow"><span class="pt">Spines out</span><br><span class="pa">Standing up, or lying flat in stacks</span></span></button>
-      <button class="pick-row" data-k="face"><span style="font-size:30px">🖼️</span><span class="grow"><span class="pt">Covers facing out</span><br><span class="pa">Covers looking at you, books standing behind, sets in between</span></span></button></div>`, { label: 'Shelf type' });
+      <button class="pick-row" data-k="face"><span style="font-size:30px">🖼️</span><span class="grow"><span class="pt">Covers facing out</span><br><span class="pa">Covers looking at you, books standing behind, series in between</span></span></button></div>`, { label: 'Shelf type' });
     sh.body.onclick = (e) => {
       const k = e.target.closest('[data-k]'); if (!k) return; sh.close();
       const s = addShelf(el.dataset.id, n);

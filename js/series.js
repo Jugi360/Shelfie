@@ -1,5 +1,5 @@
 // Scanning a whole series: guessing its name and numbers, and the panels before and after scanning.
-import { state, book as getBook, updateBook, updateCollection, collectionBooks, setStatus, checkCollectionComplete, authorsOf, commit } from './store.js';
+import { state, book as getBook, updateBook, updateCollection, collectionBooks, setStatus, checkCollectionComplete, authorsOf, commit, kindWord } from './store.js';
 import { openSheet, esc, icon, coverHTML, hydratePhotos, makeSortable, promptSheet, toast, plural, $$ } from './ui.js';
 import { haptic, sound, confetti } from './feel.js';
 
@@ -59,7 +59,7 @@ export function seriesStartSheet({ onStart, onClose } = {}) {
       <button class="btn block" type="submit">${icon.scan}<span>Start scanning</span></button>
     </form>
     ${colls.length ? `<p class="field mt"><span>Or add to one you already have</span></p>
-    <div class="list mt-s">${colls.map((c) => `<button class="pick-row" data-c="${esc(c.id)}"><span class="cover" style="background:${esc(c.color)}"></span><span class="grow"><span class="pt">${esc(c.name)}</span><br><span class="pa">${collectionBooks(c.id).length} of ${c.total} · ${c.kind === 'series' ? 'series' : 'set'}</span></span></button>`).join('')}</div>` : ''}`,
+    <div class="list mt-s">${colls.map((c) => `<button class="pick-row" data-c="${esc(c.id)}"><span class="cover" style="background:${esc(c.color)}"></span><span class="grow"><span class="pt">${esc(c.name)}</span><br><span class="pa">${collectionBooks(c.id).length} of ${c.total} · ${kindWord(c)}</span></span></button>`).join('')}</div>` : ''}`,
   { label: 'Scan a series', onClose: () => { if (!picked) onClose && onClose(); } });
   const start = (what) => { picked = true; haptic('tap'); s.close(); onStart(what); };
   s.body.querySelector('[data-f]').onsubmit = (e) => {
@@ -80,8 +80,8 @@ const LATER = [['', '👆 Sort later'], ['read', '✓ Read them'], ['unread', '�
 export function seriesDoneSheet({ cid, ids, fresh = [], onClose }) {
   const c = state.collections[cid];
   if (!c) { onClose && onClose(); return null; }
-  const word = c.kind === 'series' ? 'series' : 'set';
-  // small series: show every book, so new ones can be slotted between old ones. Big sets: just the ones scanned now.
+  const word = kindWord(c);
+  // small series: show every book, so new ones can be slotted between old ones. Big collections: just the ones scanned now.
   const all = collectionBooks(cid).filter((b) => b.collectionNo);
   let order = (all.length <= 30 ? all : all.filter((b) => ids.includes(b.id))).map((b) => b.id);
   let status = '';

@@ -46,9 +46,9 @@ export const HELP = [
   { id: 'bookpage', group: 'books', emoji: '📕', title: 'Change a book\'s status, cover or details', go: '/library',
     words: 'edit book cover photo own cover favourite heart status move details pages',
     steps: ['Tap any book to open it.', 'Tap ♥ to favourite it, or a status under “Mark it as”.', 'Scroll down for “Use my own cover photo” or “Edit details”.'] },
-  { id: 'collections', group: 'books', emoji: '🧩', title: 'Track a collection or series', go: '/library?seg=collections',
+  { id: 'collections', group: 'books', emoji: '🧩', title: 'Make a series by hand', go: '/library?seg=collections',
     words: 'collection series set penguin little black classics tiles numbered complete',
-    steps: ['In Library, tap Collections, then “New collection”.', 'Give it a name and how many books are in the set.', 'Add books to it — the tiles fill in as you collect them.'] },
+    steps: ['In Library, tap Series, then “New series”.', 'Give it a name and how many books there are. For a collection like the Penguin black books, choose “Collection”.', 'Add books to it — the tiles fill in as you collect them.'] },
 
   { id: 'places', group: 'home', emoji: '🏠', title: 'Map your rooms and bookcases', go: '/library?seg=places',
     words: 'room bookcase shelf places where map home location',

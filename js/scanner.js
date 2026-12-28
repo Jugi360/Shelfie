@@ -248,7 +248,7 @@ async function handleCode(S, isbn, typed) {
     toast('You\'re offline — saved it, details will fill in later');
     return done(!!b);
   }
-  if (!data) return manualBookSheet({ isbn, onClose: (added) => done(added) });
+  if (!data) return manualBookSheet({ isbn, onClose: (added, owned) => { if (owned) addFlowSheet({ existing: owned, onClose: () => done(false), scanner: S }); else done(added); } });
   addFlowSheet({ data, onClose: (added) => done(added), scanner: S });
 }
 
@@ -298,8 +298,9 @@ async function scanIntoSeries(S, ser, isbn, existing) {
   try { data = await lookupISBN(isbn); } catch (e) { offline = true; }
   if (!data && !offline && !S.stopped) { // not in the databases: she types the title, and it still joins the series
     S.paused = true;
-    const b = await new Promise((r) => manualBookSheet({ isbn, onClose: r }));
+    const [b, owned] = await new Promise((r) => manualBookSheet({ isbn, onClose: (...x) => r(x) }));
     S.paused = !!S.ending;
+    if (owned) return joinSeries(S, ser, owned, false);
     if (b) { S.added++; return joinSeries(S, ser, b, true); }
     S.hint('Skipped that one. Scan the next book', 'No problem'); return;
   }
@@ -322,7 +323,7 @@ async function joinSeries(S, ser, b, isNew) {
   if (other && isNew) { say(`It went in ${other.name}. Scan the next one`, 'Got it ✨'); return; } // she chose that herself while adding it
   if (other) { // a book lives in one collection at a time, so never move it without asking
     S.paused = true;
-    const move = await confirmSheet({ title: `Move it from ${other.name}?`, text: `“${b.title}” is already in ${other.name}. A book can only be in one series or set.`, yes: 'Move it', no: 'Leave it' });
+    const move = await confirmSheet({ title: `Move it from ${other.name}?`, text: `“${b.title}” is already in ${other.name}. A book can only be in one at a time.`, yes: 'Move it', no: 'Leave it' });
     S.paused = !!S.ending;
     if (!move) { say('Left where it was. Scan the next one', 'Okay'); return; }
   }

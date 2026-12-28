@@ -116,7 +116,7 @@ export function render() {
         <div class="menu-item"><span class="mi">${icon.heart}</span><span class="grow">Little love notes</span>${toggle('loveNotes', s.loveNotes)}</div>
         <div class="menu-item"><span class="mi">♪</span><span class="grow">Sounds</span>${toggle('sounds', s.sounds)}</div>
         <button class="menu-item" data-go="/library?seg=places" data-anim="fade"><span class="mi">${icon.pin}</span>Rooms &amp; shelves<span class="mr">${Object.keys(state.shelves).length}</span></button>
-        <button class="menu-item" data-go="/library?seg=collections" data-anim="fade"><span class="mi">${icon.layers}</span>Collections<span class="mr">${Object.keys(state.collections).length}</span></button>
+        <button class="menu-item" data-go="/library?seg=collections" data-anim="fade"><span class="mi">${icon.layers}</span>Series<span class="mr">${Object.keys(state.collections).length}</span></button>
         <button class="menu-item" data-act="install"><span class="mi">${icon.share}</span>Add Shelfie to Home Screen</button>
         <button class="menu-item" data-act="backup"><span class="mi">${icon.books}</span>Save a backup copy</button>
         <button class="menu-item" data-act="restore"><span class="mi">${icon.undo}</span>Restore from a backup</button>

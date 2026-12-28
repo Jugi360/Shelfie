@@ -2,7 +2,7 @@
 import {
   state, addBook, updateBook, setStatus, setPage, toggleTag, deleteBook, book as getBook, books, authorsOf, TAGS, STATUSES,
   addNote, updateNote, deleteNote, addCollection, collectionBooks, collectionProgress, checkCollectionComplete, placeBookOnShelf,
-  addRoom, addCase, addShelf, readingNow, upNext, reorder, rewardReady, claimReward, savePhoto, COLLECTION_COLORS, finishBook, logPages, commit,
+  addRoom, addCase, addShelf, readingNow, upNext, reorder, rewardReady, claimReward, rememberBarcode, findByISBN, kindWord, savePhoto, COLLECTION_COLORS, finishBook, logPages, commit,
 } from './store.js';
 import { openSheet, esc, icon, coverHTML, hydratePhotos, toast, stars, makeSortable, promptSheet, confirmSheet, pickPhoto, shrinkImage, $, $$ } from './ui.js';
 import { haptic, sound, confetti, showLove } from './feel.js';
@@ -45,7 +45,7 @@ export function addFlowSheet({ data, existing, onClose, scanner }) {
     <p class="field mt"><span>Where should it go?</span></p>
     <div class="mt-s" data-statuses>${statusChips(draft.status)}</div>
     <div class="menu-list mt">
-      <button class="menu-item" data-coll><span class="mi">${icon.layers}</span><span>Part of a series or set?</span><span class="mr" data-coll-label>No</span></button>
+      <button class="menu-item" data-coll><span class="mi">${icon.layers}</span><span>Part of a series?</span><span class="mr" data-coll-label>No</span></button>
       <button class="menu-item" data-place><span class="mi">${icon.pin}</span><span>Which shelf?</span><span class="mr" data-place-label>Not yet</span></button>
     </div>
     <button class="btn block mt" data-add>${icon.plus}<span>Add to Shelfie</span></button>`, { onClose: () => onClose && onClose(added), label: 'Add book' });
@@ -74,11 +74,13 @@ export function addFlowSheet({ data, existing, onClose, scanner }) {
   return s;
 }
 
+// onClose(added, owned): the new book, or (after a title search) one she already had that this barcode belongs to
 export function manualBookSheet({ isbn = '', title = '', onClose }) {
-  let added = false, photo = null;
+  let added = false, photo = null, owned = null;
   const draft = { status: 'unread' };
   const s = openSheet(`<h2 class="sheet-title">${isbn ? 'We couldn\'t find this one' : 'Add a book yourself'}</h2>
-    <p class="muted small">${isbn ? 'No problem — type the details and snap the cover.' : 'For old books, gifts, or anything without a barcode.'}</p>
+    <p class="muted small">${isbn ? 'The scan worked, but this edition isn\'t in the book lists yet. Find it by its title and Shelfie will remember the barcode.' : 'For old books, gifts, or anything without a barcode.'}</p>
+    ${isbn ? `<button type="button" class="btn block mt" data-bytitle>${icon.search}<span>Search by title</span></button><p class="tiny muted center mt">or type it in yourself</p>` : ''}
     <form class="stack mt" data-f>
       <label class="field"><span>Title</span><input name="title" required value="${esc(title)}" autocomplete="off"></label>
       <label class="field"><span>Author</span><input name="author" autocomplete="off"></label>
@@ -88,7 +90,16 @@ export function manualBookSheet({ isbn = '', title = '', onClose }) {
       <button type="button" class="btn soft" data-photo>${icon.camera}<span data-photo-label>Snap the cover</span></button>
       <p class="field"><span>Where should it go?</span></p>${statusChips('unread')}
       <button class="btn block" type="submit">${icon.plus}<span>Add to Shelfie</span></button>
-    </form>`, { onClose: () => onClose && onClose(added), label: 'Add a book yourself', tall: true });
+    </form>`, { onClose: () => onClose && onClose(added, owned), label: 'Add a book yourself', tall: true });
+  const byTitle = s.body.querySelector('[data-bytitle]');
+  if (byTitle) byTitle.onclick = () => {
+    haptic('tap');
+    searchSheet({
+      barcode: isbn, query: s.body.querySelector('[name=title]').value.trim(),
+      onAdded: (b) => { added = b; s.close(); }, onOwned: (b) => { owned = b; s.close(); },
+      onManual: (q) => { const f = s.body.querySelector('[name=title]'); if (q && !f.value) f.value = q; },
+    });
+  };
   wireChoice(s.body, 'status', (v) => { draft.status = v; });
   s.body.querySelector('[data-photo]').onclick = async () => {
     const f = await pickPhoto(); if (!f) return;
@@ -111,9 +122,10 @@ export function manualBookSheet({ isbn = '', title = '', onClose }) {
 }
 
 // onOwned: what to do if she picks a book she already has (used when scanning a series)
-export function searchSheet({ onClose, onAdded, onOwned } = {}) {
+// barcode: a scanned number the databases don't know, to be remembered on whichever book she picks
+export function searchSheet({ onClose, onAdded, onOwned, barcode, query = '', onManual } = {}) {
   const s = openSheet(`<h2 class="sheet-title">Find a book</h2>
-    <form class="search mt" data-f>${icon.search}<input type="search" name="q" placeholder="Title, author or ISBN" enterkeyhint="search" autocomplete="off" aria-label="Search for a book"></form>
+    <form class="search mt" data-f>${icon.search}<input type="search" name="q" placeholder="${barcode ? 'Title and author' : 'Title, author or ISBN'}" value="${esc(query)}" enterkeyhint="search" autocomplete="off" aria-label="Search for a book"></form>
     <div class="pick-list mt" data-res><p class="muted small center">Search by title and author for the best matches.</p></div>
     <button class="btn ghost block mt" data-manual>${icon.edit}<span>Add it yourself</span></button>`, { onClose, label: 'Find a book', tall: true });
   const input = s.body.querySelector('input'); setTimeout(() => input.focus(), 350);
@@ -159,13 +171,27 @@ export function searchSheet({ onClose, onAdded, onOwned } = {}) {
     const r = e.target.closest('[data-i]'); if (!r) return;
     haptic('tap');
     const b = results[Number(r.dataset.i)];
-    const dupe = b.isbn && books().find((x) => x.isbn === b.isbn);
+    if (barcode) {
+      const same = (b.isbn && findByISBN(b.isbn)) || books().find((x) => sameBook(x, b));
+      if (same && await confirmSheet({ title: 'Is it the one you already have?', text: `“${same.title}” is ${same.status === 'wishlist' ? 'on your wishlist' : 'already in Shelfie'}.`, yes: 'Yes, that one', no: 'No, another copy' })) {
+        rememberBarcode(same.id, barcode); s.close(); onOwned && onOwned(same); return;
+      }
+      // keep the ISBN the databases know (for the cover and details) and the one on her copy (for scanning)
+      const data = Object.assign({}, b, b.isbn && b.isbn !== barcode ? { barcodes: [barcode] } : { isbn: barcode });
+      addFlowSheet({ data, onClose: (added) => { if (added) { onAdded && onAdded(added); s.close(); } } });
+      return;
+    }
+    const dupe = b.isbn && findByISBN(b.isbn);
     if (dupe && onOwned) { s.close(); onOwned(dupe); return; }
     addFlowSheet(dupe ? { existing: dupe, onClose: () => {} } : { data: b, onClose: (added) => { if (added) { onAdded && onAdded(added); s.close(); } } });
   });
-  s.body.querySelector('[data-manual]').onclick = () => manualBookSheet({ title: input.value.trim(), onClose: (added) => { if (added) { onAdded && onAdded(added); s.close(); } } });
+  s.body.querySelector('[data-manual]').onclick = () => onManual ? (s.close(), onManual(input.value.trim())) : manualBookSheet({ title: input.value.trim(), onClose: (added) => { if (added) { onAdded && onAdded(added); s.close(); } } });
   return s;
 }
+
+const flatText = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const surname = (b) => flatText(String((b.authors || [])[0] || '').trim().split(/\s+/).pop());
+const sameBook = (a, b) => flatText(a.title) === flatText(b.title) && (!surname(a) || !surname(b) || surname(a) === surname(b));
 
 // ---------- update page ----------
 export function updatePageSheet(id) {
@@ -454,20 +480,25 @@ export function bookPicker({ title = 'Pick a book', filter, onPick }) {
 }
 
 export function collectionPicker({ bookId, title, onPick }) {
-  const colls = Object.values(state.collections).sort((a, b) => a.createdAt - b.createdAt);
-  const s = openSheet(`<h2 class="sheet-title">Part of a collection?</h2><p class="muted small">A set, a box, or a series — like Penguin Little Black Classics.</p>
-    <div class="pick-list mt">${colls.map((c) => { const p = collectionProgress(c.id); return `<button class="pick-row" data-c="${c.id}"><span class="cover" style="width:36px;background:${esc(c.color)}"></span><span class="grow"><span class="pt">${esc(c.name)}</span><br><span class="pa">${p.books.length} of ${c.total} · ${c.kind === 'series' ? 'series' : 'set'}</span></span></button>`; }).join('')}</div>
-    <button class="btn soft block mt" data-new>${icon.plus}<span>New collection</span></button>
-    ${bookId && getBook(bookId).collectionId ? '<button class="btn ghost block mt" data-none>Remove from collection</button>' : ''}`, { label: 'Collections' });
+  const all = Object.values(state.collections).sort((a, b) => b.createdAt - a.createdAt); // the one she made last is the likeliest
+  const series = all.filter((c) => c.kind === 'series'), colls = all.filter((c) => c.kind !== 'series');
+  const mine = bookId && getBook(bookId).collectionId;
+  const row = (c) => `<button class="pick-row ${mine === c.id ? 'on' : ''}" data-c="${c.id}"><span class="cover" style="width:36px;background:${esc(c.color)}"></span><span class="grow"><span class="pt">${esc(c.name)}</span><br><span class="pa">${collectionProgress(c.id).books.length} of ${c.total} books</span></span></button>`;
+  const s = openSheet(`<h2 class="sheet-title">Which series is it in?</h2><p class="muted small">${series.length ? 'Pick one, or start a new series.' : 'Start a series and this will be the first book in it.'}</p>
+    ${series.length ? `<div class="pick-list mt">${series.map(row).join('')}</div>` : ''}
+    <button class="btn ${series.length ? 'soft' : ''} block mt" data-new>${icon.plus}<span>New series</span></button>
+    ${colls.length ? `<p class="field mt"><span>Or a collection</span></p><div class="pick-list mt-s">${colls.map(row).join('')}</div>` : ''}
+    ${mine ? `<button class="btn ghost block mt" data-none>Take it out of ${esc((state.collections[mine] || {}).name || 'the series')}</button>` : ''}`, { label: 'Series' });
   const askNo = (cid) => {
     const c = state.collections[cid];
     const taken = new Set(collectionBooks(cid).filter((b) => b.id !== bookId).map((b) => b.collectionNo));
     let next = 1; while (taken.has(next) && next <= c.total) next++;
-    promptSheet({ title: 'Which number is it?', label: `Its number in ${c.name} (1–${c.total}). Leave it if you're not sure.`, value: next <= c.total ? String(next) : '', type: 'number', yes: 'Done' }).then((v) => {
+    promptSheet({ title: 'Which number is it?', label: `Its number in ${c.name}. Leave it if you're not sure.`, value: next <= c.total ? String(next) : '', type: 'number', yes: 'Done' }).then((v) => {
       if (v === null) return;
       const n = parseInt(v, 10);
-      if (n && taken.has(n)) toast(`No. ${n} is already in this collection — set anyway`);
-      onPick(cid, n > 0 ? n : null);
+      if (n && taken.has(n)) toast(`No. ${n} is already taken — you can fix the order later`);
+      if (n > c.total) { c.total = Math.min(2000, n); commit(); } // book 7 of a series she said had 5
+      onPick(cid, n > 0 ? Math.min(2000, n) : null);
     });
   };
   s.body.addEventListener('click', (e) => {
@@ -478,19 +509,19 @@ export function collectionPicker({ bookId, title, onPick }) {
 }
 
 export function newCollectionSheet({ onDone, edit } = {}) {
-  const c = edit || { name: '', kind: 'set', total: 5, uniform: false, color: COLLECTION_COLORS[Object.keys(state.collections).length % COLLECTION_COLORS.length] };
-  const s = openSheet(`<h2 class="sheet-title">${edit ? 'Edit collection' : 'New collection'}</h2>
+  const c = edit || { name: '', kind: 'series', total: 5, uniform: false, color: COLLECTION_COLORS[Object.keys(state.collections).length % COLLECTION_COLORS.length] };
+  const s = openSheet(`<h2 class="sheet-title" data-head>${edit ? 'Edit' : 'New'} ${kindWord(c)}</h2>
     <form class="stack mt" data-f>
-      <label class="field"><span>Name</span><input name="name" required value="${esc(c.name)}" placeholder="e.g. Little Black Classics" autocomplete="off"></label>
-      <div class="chips wrap" data-kinds>${[['set', '📦 A set'], ['series', '📚 A series (read in order)']].map(([k, l]) => `<button type="button" class="chip white ${c.kind === k ? 'on' : ''}" data-kind="${k}">${l}</button>`).join('')}</div>
+      <label class="field"><span>Name</span><input name="name" required value="${esc(c.name)}" placeholder="e.g. Harry Potter" autocomplete="off"></label>
+      <div class="chips wrap" data-kinds>${[['series', '📚 Series'], ['set', '🖤 Collection']].map(([k, l]) => `<button type="button" class="chip white ${c.kind === k ? 'on' : ''}" data-kind="${k}">${l}</button>`).join('')}</div>
       <label class="field"><span>How many books in total?</span><input name="total" type="number" inputmode="numeric" min="1" max="2000" value="${c.total}" required></label>
       <div class="row between card" style="padding:12px 16px"><span class="small"><b>Covers all look the same?</b><br><span class="muted">Show numbered pastel tiles instead (great for the black Penguins)</span></span><button type="button" class="toggle ${c.uniform ? 'on' : ''}" data-uni role="switch" aria-checked="${c.uniform}" aria-label="Use numbered tiles"></button></div>
       <p class="field"><span>Colour</span></p>
       <div class="row gap wrap" data-colours>${COLLECTION_COLORS.map((col) => `<button type="button" data-col="${col}" aria-label="Colour ${col}" style="width:40px;height:40px;border-radius:20px;background:${col};box-shadow:${col === c.color ? '0 0 0 3px #fff, 0 0 0 5px var(--accent)' : 'var(--shadow-s)'};transition:box-shadow .2s"></button>`).join('')}</div>
-      <button class="btn block" type="submit">${edit ? 'Save' : 'Create collection'}</button>
-    </form>`, { label: 'Collection', tall: true });
+      <button class="btn block" type="submit">${edit ? 'Save' : 'Create'}</button>
+    </form>`, { label: 'Series', tall: true });
   const d = Object.assign({}, c);
-  wireChoice(s.body, 'kind', (k) => { d.kind = k; });
+  wireChoice(s.body, 'kind', (k) => { d.kind = k; s.body.querySelector('[data-head]').textContent = `${edit ? 'Edit' : 'New'} ${kindWord(d)}`; });
   s.body.querySelector('[data-uni]').onclick = (e) => { d.uniform = !d.uniform; e.currentTarget.classList.toggle('on', d.uniform); e.currentTarget.setAttribute('aria-checked', d.uniform); haptic('select'); };
   s.body.querySelector('[data-colours]').onclick = (e) => { const b = e.target.closest('[data-col]'); if (!b) return; d.color = b.dataset.col; $$('[data-col]', s.body).forEach((x) => { x.style.boxShadow = x === b ? '0 0 0 3px #fff, 0 0 0 5px var(--accent)' : 'var(--shadow-s)'; }); haptic('select'); };
   s.body.querySelector('[data-f]').onsubmit = (e) => {

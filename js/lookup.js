@@ -170,9 +170,16 @@ async function olSearch(query, { max = 15, signal } = {}) {
 }
 // best first: title starts with what she typed > author matches > popular (editions / ratings) > has a cover
 function rank(list, q) {
-  const n = (x) => String(x || '').toLowerCase().replace(/^(the|a|an) /, '');
+  // ignore apostrophes (iPhones type ’ not ') and other punctuation
+  const n = (x) => String(x || '').toLowerCase().replace(/['’‘`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^(the|a|an) /, '');
   const qn = n(q);
-  const score = (b) => (n(b.title).startsWith(qn) ? 4 : n(b.title).includes(qn) ? 2 : 0) + (b.authors.some((a) => n(a).includes(qn)) ? 3 : 0)
+  // "title author" typed together: the title and the name are both inside what she typed
+  const within = (s) => s.length > 2 && qn.length > s.length && (' ' + qn + ' ').includes(' ' + s + ' ');
+  const both = (b) => {
+    const t = n(b.title), who = b.authors.map(n);
+    return (within(t) ? 4 * Math.min(1, t.length / (qn.length * 0.5)) : 0) + (who.some(within) ? 3 : who.some((a) => within(a.split(' ').pop())) ? 1.5 : 0);
+  };
+  const score = (b) => both(b) + (n(b.title).startsWith(qn) ? 4 : n(b.title).includes(qn) ? 2 : 0) + (b.authors.some((a) => n(a).includes(qn)) ? 3 : 0)
     + Math.min(4, Math.log10((b._ed || 0) + 1) * 1.6) + (b.coverUrl ? 1.5 : 0) + (b.description ? 0.5 : 0)
     - (/\b(collection set|books? (collection|set)|box(ed)? set|ebook collection|\d+ books)\b/i.test(b.title) ? 4 : 0); // box sets go to the bottom
   return list.map((b, i) => ({ b, s: score(b) - i * 0.01 })).sort((x, y) => y.s - x.s).map((x) => x.b);

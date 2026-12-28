@@ -69,7 +69,7 @@ export function render(ctx) {
 
     ${figsSection(p)}
 
-    ${shared('collections') && bookColls(p).length ? `<section class="section"><div class="section-head"><h2>🧩 Collections</h2></div><div class="list">${bookColls(p).map((c) => {
+    ${shared('collections') && bookColls(p).length ? `<section class="section"><div class="section-head"><h2>📚 Series &amp; collections</h2></div><div class="list">${bookColls(p).map((c) => {
       const byNo = new Map(c.items.filter((x) => x.no).map((x) => [x.no, x.state]));
       return `<div class="card stack" style="gap:10px;background:${esc(c.color)}"><div class="row between"><b>${esc(c.name)}</b><span class="tiny" style="font-weight:700">${c.read}/${c.total} read${c.completed ? ' 🏆' : ''}</span></div>
         <div class="ptiles">${Array.from({ length: Math.min(c.total, 120) }, (_, i) => `<i class="${byNo.get(i + 1) || ''}">${i + 1}</i>`).join('')}</div></div>`;

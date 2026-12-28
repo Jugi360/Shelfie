@@ -30,7 +30,7 @@ export function render(ctx) {
   else primary = `<div class="row gap">${b.status !== 'want' ? `<button class="btn ghost grow" data-act="want">⭐ Want to read</button>` : `<span class="chip lilac" style="min-height:50px;border-radius:25px;padding:0 18px">Up next · #${queuePos}</span>`}<button class="btn grow" data-act="start">📖 Start reading</button></div>`;
 
   const det = [
-    ['Pages', b.pages || '—'], ['Published', [b.publisher, b.year].filter(Boolean).join(', ') || '—'], b.isbn ? ['ISBN', b.isbn] : null,
+    ['Pages', b.pages || '—'], ['Published', [b.publisher, b.year].filter(Boolean).join(', ') || '—'], b.isbn ? ['ISBN', (b.barcodes || [])[0] || b.isbn] : null,
     ['Added', fmtDate(b.addedAt)], b.startedAt ? ['Started', fmtDate(b.startedAt)] : null, (b.finishDates || []).length ? ['Finished', (b.finishDates || []).map(fmtDate).join(', ')] : null,
     b.readCount > 1 ? ['Times read', b.readCount] : null,
   ].filter(Boolean);
@@ -68,9 +68,9 @@ export function render(ctx) {
       : `<button class="where pressable" data-act="place"><span class="pin">${icon.pin}</span><span class="grow"><b class="small">Not on a shelf yet</b><br><span class="small muted">Tell Shelfie where it lives at home</span></span><span class="chip white">Choose</span></button>`}
     </section>
 
-    <section class="section"><div class="section-head"><h2>Collection</h2></div>
+    <section class="section"><div class="section-head"><h2>${coll && coll.kind !== 'series' ? 'Collection' : 'Series'}</h2></div>
       ${coll ? collMini(b, coll) : ''}
-      <button class="link" data-act="coll">${coll ? 'Change collection' : '+ Add to a collection or series'}</button></section>
+      <button class="link" data-act="coll">${coll ? 'Change or remove' : '+ Add to a series'}</button></section>
 
     ${b.description ? `<section class="section"><div class="section-head"><h2>About</h2></div><p class="desc" data-act="desc">${esc(b.description)}</p></section>` : ''}
 
@@ -126,7 +126,7 @@ export const actions = {
   write: (el, e, ctx) => noteComposer({ bookId: ctx.params[0], kind: 'thought' }),
   note: (el) => { const n = state.notes[el.dataset.id]; if (n) noteComposer({ note: n }); },
   place: (el, e, ctx) => placePicker({ onPick: (sid) => { placeBookOnShelf(ctx.params[0], sid); toast('Placed on ' + state.shelves[sid].name + ' 📍'); } }),
-  coll: (el, e, ctx) => { const b = getBook(ctx.params[0]); collectionPicker({ bookId: b.id, title: b.title, onPick: (cid, no) => { updateBook(b.id, { collectionId: cid, collectionNo: no }); toast(cid ? 'Added to ' + state.collections[cid].name : 'Removed from collection'); } }); },
+  coll: (el, e, ctx) => { const b = getBook(ctx.params[0]); collectionPicker({ bookId: b.id, title: b.title, onPick: (cid, no) => { updateBook(b.id, { collectionId: cid, collectionNo: no }); toast(cid ? 'Added to ' + state.collections[cid].name : 'Taken out of the series'); } }); },
   desc: (el) => el.classList.toggle('open'),
   cover: async (el, e, ctx) => { const f = await pickPhoto(); if (!f) return; const blob = await shrinkImage(f, 1000); await setOwnCover(ctx.params[0], blob); haptic('success'); toast('New cover ✨'); },
   uncover: (el, e, ctx) => { const b = getBook(ctx.params[0]); updateBook(b.id, { ownCoverId: null, tint: null }); import('../covers.js').then((m) => m.processCover(b.id)); },

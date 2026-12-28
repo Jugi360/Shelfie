@@ -77,11 +77,21 @@ export async function load() {
       }
     }
   } catch (e) { console.warn('load failed', e); }
+  seriesFirst();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   return state;
 }
 
-export function replaceState(next) { state = Object.assign(blank(), next); state.settings = Object.assign(blank().settings, next.settings || {}); commit(); }
+export function replaceState(next) { state = Object.assign(blank(), next); state.settings = Object.assign(blank().settings, next.settings || {}); seriesFirst(); commit(); }
+
+// Once: "set" used to be the default, so her series were saved as sets. Everything becomes a series,
+// except a real collection like the Penguin Little Black Classics (or one with numbered look-alike covers).
+function seriesFirst() {
+  if (state.settings.seriesFirst) return;
+  for (const c of Object.values(state.collections)) if (c.kind !== 'series' && !c.uniform && !/penguin|little black|black classic/i.test(c.name || '')) c.kind = 'series';
+  state.settings.seriesFirst = true;
+}
+export const kindWord = (c) => (c && c.kind !== 'series' ? 'collection' : 'series');
 
 // ---------- helpers ----------
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -97,7 +107,14 @@ export function byStatus(status) { return books().filter((b) => b.status === sta
 export function readingNow() { return byStatus('reading').sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || (b.lastReadAt || 0) - (a.lastReadAt || 0)); }
 export function upNext() { return byStatus('want').sort((a, b) => (a.queue ?? 9999) - (b.queue ?? 9999) || a.addedAt - b.addedAt); }
 export function withTag(tag) { return books().filter((b) => (b.tags || []).includes(tag)); }
-export function findByISBN(isbn) { return books().find((b) => b.isbn && b.isbn === isbn); }
+// barcodes = numbers she scanned that no book database knows, matched by hand to a book found by its title
+export function findByISBN(isbn) { return books().find((b) => isbn && (b.isbn === isbn || (b.barcodes || []).includes(isbn))); }
+export function rememberBarcode(id, isbn) {
+  const b = state.books[id];
+  if (!b || !isbn || b.isbn === isbn || (b.barcodes || []).includes(isbn)) return;
+  b.barcodes = (b.barcodes || []).concat(isbn);
+  commit();
+}
 
 export function shelfCounts() {
   const all = books();
@@ -269,7 +286,7 @@ export const notesFor = (bookId) => Object.values(state.notes).filter((n) => n.b
 export function addCollection(data) {
   const id = uid();
   const n = Object.keys(state.collections).length;
-  state.collections[id] = Object.assign({ id, name: 'New collection', kind: 'set', total: 5, color: COLLECTION_COLORS[n % COLLECTION_COLORS.length], uniform: false, createdAt: Date.now(), completedAt: null }, data, { id });
+  state.collections[id] = Object.assign({ id, name: 'New series', kind: 'series', total: 5, color: COLLECTION_COLORS[n % COLLECTION_COLORS.length], uniform: false, createdAt: Date.now(), completedAt: null }, data, { id });
   commit();
   return state.collections[id];
 }

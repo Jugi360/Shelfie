@@ -25,7 +25,7 @@ function matches(b) {
   if (query) {
     const q = query.toLowerCase();
     const coll = b.collectionId && state.collections[b.collectionId];
-    if (!(b.title.toLowerCase().includes(q) || authorsOf(b).toLowerCase().includes(q) || (b.isbn || '').includes(q) || (coll && coll.name.toLowerCase().includes(q)))) return false;
+    if (!(b.title.toLowerCase().includes(q) || authorsOf(b).toLowerCase().includes(q) || (b.isbn || '').includes(q) || (b.barcodes || []).some((x) => x.includes(q)) || (coll && coll.name.toLowerCase().includes(q)))) return false;
   }
   return true;
 }
@@ -41,7 +41,7 @@ function booksHTML() {
   const list = books().filter(matches).sort(sorters[sort]);
   const total = books().length;
   return `
-    <div class="search">${icon.search}<input type="search" placeholder="Search title, author, collection" value="${esc(query)}" data-q aria-label="Search your library"></div>
+    <div class="search">${icon.search}<input type="search" placeholder="Search title, author, series" value="${esc(query)}" data-q aria-label="Search your library"></div>
     <div class="chips mt" role="tablist" aria-label="Filter">${FILTERS.map(([k, l]) => `<button class="chip ${filter === k ? 'on' : 'white'}" data-act="filter" data-f="${k}" role="tab" aria-selected="${filter === k}">${l}</button>`).join('')}</div>
     <div class="row between mt"><span class="small muted" data-count>${plural(list.length, 'book')}${list.length !== total ? ` of ${total}` : ''}</span>${filter === 'series' ? '<button class="link" data-act="scanseries">+ Scan a series</button>' : `<button class="link" data-act="sort">${esc(SORTS.find((s) => s[0] === sort)[1])} ▾</button>`}</div>
     <div class="${filter === 'series' ? 'by-series' : 'grid'} mt-s" data-grid>${gridHTML(list)}</div>
@@ -88,18 +88,18 @@ function collCard(c) {
 function collectionsHTML() {
   const cs = Object.values(state.collections).sort((a, b) => a.createdAt - b.createdAt);
   const series = cs.filter(isSeries), sets = cs.filter((c) => !isSeries(c));
-  return `<p class="small muted">Series, sets and boxes. Watch the tiles fill in as you read 💕</p>
+  return `<p class="small muted">Watch each series fill in as you read 💕</p>
     <button class="btn block mt" data-act="scanseries">${icon.scan}<span>Scan a series</span></button>
     ${series.length ? `<section class="section"><div class="section-head"><h2>Series</h2><span class="tiny muted">${series.length}</span></div><div class="list">${series.map(collCard).join('')}</div></section>` : ''}
-    ${sets.length ? `<section class="section"><div class="section-head"><h2>Sets &amp; boxes</h2><span class="tiny muted">${sets.length}</span></div><div class="list">${sets.map(collCard).join('')}</div></section>` : ''}
-    ${cs.length ? '' : '<div class="card empty mt"><h3>No collections yet</h3><p class="muted small">Scan a series book by book, or make one for a box set like the Penguin Little Black Classics.</p></div>'}
-    <button class="btn soft block mt" data-act="newcoll">${icon.plus}<span>New collection</span></button>`;
+    ${sets.length ? `<section class="section"><div class="section-head"><h2>${sets.length > 1 ? 'My collections' : 'My collection'}</h2><span class="tiny muted">${sets.length}</span></div><div class="list">${sets.map(collCard).join('')}</div></section>` : ''}
+    ${cs.length ? '' : '<div class="card empty mt"><h3>No series yet</h3><p class="muted small">Scan the books of a series one after another, or make one here and add books to it.</p></div>'}
+    <button class="btn soft block mt" data-act="newcoll">${icon.plus}<span>New series</span></button>`;
 }
 
 export function render(ctx) {
   if (ctx.query.f) { filter = ctx.query.f; seg = 'books'; ctx.query.f = null; }
   if (ctx.query.seg) { seg = ctx.query.seg; ctx.query.seg = null; }
-  const segs = [['books', 'Books'], ['collections', 'Collections'], ['places', 'Places']];
+  const segs = [['books', 'Books'], ['collections', 'Series'], ['places', 'Places']];
   return `<header class="top"><div><div class="hello">${plural(books().length, 'book')} · ${byStatus('read').length} read</div><h1>Library</h1></div>
     <button class="icon-btn accent" data-act="scan" aria-label="Scan a book">${icon.scan}</button></header>
     <div class="seg" role="tablist">${segs.map(([k, l]) => `<button class="${seg === k ? 'on' : ''}" data-act="seg" data-s="${k}" role="tab" aria-selected="${seg === k}">${l}</button>`).join('')}<span class="seg-pill"></span></div>

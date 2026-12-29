@@ -1,7 +1,7 @@
 // Turns her library into separate pieces, so each piece can be shared with Dziugas (or kept private) on its own.
 // Photos stay on her phone; covers travel as their web address.
 import { figsForSharing } from './figs-data.js';
-import { state, books, finishedInYear, streak, pagesByDay, authorsOf, collectionProgress, readingNow, upNext, isRead } from './store.js';
+import { state, goalFor, books, finishedInYear, streak, pagesByDay, authorsOf, collectionProgress, readingNow, upNext, isRead } from './store.js';
 
 const coverOf = (b) => (b.coverUrl && /^https:/.test(b.coverUrl) ? b.coverUrl : '');
 const tintOf = (b) => (b.tint ? { bg: b.tint.bg, soft: b.tint.soft } : null);
@@ -60,7 +60,7 @@ export function buildDocs() {
   const fin = finishedInYear(y);
   const rated = all.filter((b) => b.rating);
   docs.stats = {
-    year: y, goal: state.settings.goal, finished: fin.length,
+    year: y, goal: goalFor(y), finished: fin.length,
     pages: state.log.filter((e) => e.d.startsWith(String(y))).reduce((a, e) => a + e.pages, 0),
     streak: streak(), owned: all.filter((b) => b.status !== 'wishlist').length,
     avg: rated.length ? Math.round(rated.reduce((a, b) => a + b.rating, 0) / rated.length * 10) / 10 : 0,

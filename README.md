@@ -53,6 +53,8 @@ It's a **web app (PWA)**. It installs onto an iPhone's Home Screen and runs like
 
 **1.9.7:** his list says when she already has the books and why Send needs a series or shelf, the choices sit above the list, and the list can be put in order (hold and drag, A to Z, or flip).
 
+**1.9.8:** only tracked reading counts. A finished book is in the yearly count, months, goal, gift book and pages only if pages were added while reading it (or she typed her way to the last page). Tapping Finished with no pages, ticking "Read it", typing a finish date or correcting the page in Edit details never counts. Finishes with no pages behind them were taken out once, automatically. One finish can be switched on or off by hand: You → books finished → pencil. Goals are per year (`settings.goals`); 2027 is 50 books.
+
 ## New in 1.8 ✨
 
 - **Instant pictures:** every LPS and Sonny Angel picture now ships inside Shelfie (about 11 MB) and is saved on the phone the first time she opens the app on Wi-Fi. After that nothing waits on the internet. You → *LPS & Sonny Angel pictures* shows the progress (or saves them right away).

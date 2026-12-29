@@ -1,5 +1,5 @@
 // What's behind each number on the You page. Tap a book to open it, tap the pencil to fix it.
-import { state, book as getBook, books, finishedInYear, pagesByDay, authorsOf, isRead, setFinishDate, setStatus, subscribe, dayKey, STATUSES } from './store.js';
+import { state, book as getBook, books, finishedInYear, pagesByDay, authorsOf, isRead, setFinishDate, setStatus, isCounted, setCounted, subscribe, dayKey, STATUSES } from './store.js';
 import { openSheet, esc, icon, coverHTML, hydratePhotos, toast, plural, stars, fmtDate } from './ui.js';
 import { rateSheet } from './sheets.js';
 import { haptic } from './feel.js';
@@ -29,20 +29,21 @@ function listSheet(label, draw, onTap) {
   return s;
 }
 
-const undated = () => books().filter((b) => isRead(b) && !(b.finishDates || []).length).sort((a, b) => a.title.localeCompare(b.title));
+const lastFin = (b) => (b.finishDates || [])[(b.finishDates || []).length - 1] || null;
+const uncounted = () => books().filter((b) => isRead(b) && !(b.counted || []).length).sort((a, b) => a.title.localeCompare(b.title));
 
 export function finished(year = new Date().getFullYear(), month = null) {
   listSheet('Finished books', () => {
     const list = finishedInYear(year).filter((f) => month === null || new Date(f.t).getMonth() === month).reverse();
-    const more = month === null ? undated().length : 0;
-    return `<h2 class="sheet-title">Finished in ${month === null ? year : MONTHS[month]}</h2><p class="muted small">${plural(list.length, 'book')}. Tap one to open it, or the pencil to fix it.</p>
+    const more = month === null ? uncounted().length : 0;
+    return `<h2 class="sheet-title">Finished in ${month === null ? year : MONTHS[month]}</h2><p class="muted small">${plural(list.length, 'book')}. A book counts when you add your pages as you read, then finish it.</p>
       <div class="list mt">${list.map(({ book: b, t }) => row(b, `Finished ${fmtDate(t)}${b.rating ? ' · ' + b.rating + ' ★' : ''}`, `data-fin="${esc(b.id)}" data-t="${t}"`)).join('') || none('None yet. Your next one will show up here 💕')}</div>
-      ${more ? `<button class="btn soft block mt" data-undated>${plural(more, 'more book')} marked read, with no date</button>` : ''}`;
+      ${more ? `<button class="btn soft block mt" data-undated>${plural(more, 'more book')} read, not counted</button>` : ''}`;
   }, (e) => { if (e.target.closest('[data-undated]')) noDate(); });
 }
 function noDate() {
-  listSheet('Read, no date', () => `<h2 class="sheet-title">Read, with no date</h2><p class="muted small">You told Shelfie you'd already read these, so they don't count towards a year. Tap the pencil to add a date.</p>
-    <div class="list mt">${undated().map((b) => row(b, esc(authorsOf(b)), `data-fin="${esc(b.id)}"`)).join('') || none('All sorted ✨')}</div>`);
+  listSheet('Read, not counted', () => `<h2 class="sheet-title">Read, not counted</h2><p class="muted small">These are ticked off as read, but no pages were added while reading them, so they aren't in your yearly count. Really read one this year? Tap the pencil.</p>
+    <div class="list mt">${uncounted().map((b) => { const t = lastFin(b); return row(b, t ? `Finished ${fmtDate(t)}` : esc(authorsOf(b)), `data-fin="${esc(b.id)}"${t ? ` data-t="${t}"` : ''}`); }).join('') || none('All sorted ✨')}</div>`);
 }
 
 function finishEdit(id, t) {
@@ -51,19 +52,24 @@ function finishEdit(id, t) {
   const many = (b.finishDates || []).length > 1;
   const s = openSheet(`<div class="row gap">${coverHTML(b, { real: true })}<div class="grow"><h2 class="sheet-title" style="margin:0">${esc(b.title)}</h2><span class="muted small">${esc(authorsOf(b))}</span></div></div>
     <form class="stack mt" data-f><label class="field"><span>When did you finish it?</span><input name="d" type="date" required max="${dayKey()}" value="${t ? dayKey(t) : ''}"></label>
-      <button class="btn block" type="submit">Save date</button></form>
+      <div class="card row gap" style="padding:14px"><span class="grow"><b class="small">Count it towards my year</b><br><span class="tiny muted">In your goal, months and gift book</span></span><button type="button" class="toggle ${t && isCounted(b, t) ? 'on' : ''}" data-count role="switch" aria-checked="${!!(t && isCounted(b, t))}" aria-label="Count it towards my year"></button></div>
+      <button class="btn block" type="submit">Save</button></form>
     <div class="stack mt"><button class="btn ghost" data-a="rate">★ <span>${b.rating ? 'Change my rating' : 'Rate it'}</span></button>
       <button class="btn ghost" data-a="open">${icon.book}<span>Open the book</span></button>
       ${many && t ? '<button class="btn ghost" data-a="one">Remove just this time</button>' : ''}
       <button class="btn ghost" data-a="not" style="color:#C0394F">I haven't read this one</button></div>`, { label: 'Edit finished book' });
   s.body.querySelector('.cover').style.width = '50px';
   hydratePhotos(s.body);
+  const count = s.body.querySelector('[data-count]');
+  count.onclick = () => { count.setAttribute('aria-checked', count.classList.toggle('on')); haptic('select'); };
   s.body.querySelector('[data-f]').onsubmit = (e) => {
     e.preventDefault();
     const v = e.target.querySelector('input').value;
     if (!v || v > dayKey()) { toast('Pick a day that\'s already happened'); return; }
     s.close();
-    if (!t || v !== dayKey(t)) setFinishDate(id, t, new Date(v + 'T12:00:00').getTime());
+    let at = t;
+    if (!t || v !== dayKey(t)) { at = new Date(v + 'T12:00:00').getTime(); setFinishDate(id, t, at); }
+    setCounted(id, at, count.classList.contains('on'));
     haptic('success'); toast('Saved 💕');
   };
   s.body.addEventListener('click', (e) => {

@@ -30,7 +30,7 @@ export function mount(ctx) {
     e.preventDefault();
     const fd = new FormData(e.target);
     state.settings.name = String(fd.get('name') || '').trim();
-    const g = parseInt(fd.get('goal'), 10); state.settings.goal = g > 0 && g < 1000 ? g : 24;
+    const g = parseInt(fd.get('goal'), 10); state.settings.goal = g > 0 && g < 1000 ? g : 24; state.settings.goals = Object.assign({}, state.settings.goals, { [new Date().getFullYear()]: state.settings.goal });
     state.settings.onboarded = true;
     commit();
     haptic('success'); confetti(0.8);

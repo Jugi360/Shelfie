@@ -69,7 +69,7 @@ export async function loadSample() {
       id, isbn: '', title, subtitle: '', authors: [author], pages, publisher: 'Sample Classics', year: '', description: `A sample book so you can see how Shelfie looks. Remove all samples from the You page.`,
       categories: [], coverUrl: '', coverId, ownCoverId: null, tint, status, tags: ex.tags || [], page: ex.page || (status === 'read' ? pages : 0), rating: ex.rating || 0, review: ex.review || '',
       readCount: status === 'read' ? 1 : 0, order: ex.order ?? null, queue: ex.queue ?? null, collectionId: ex.series ? series[ex.series[0]] : null, collectionNo: ex.series ? ex.series[1] : null,
-      shelfId: null, placeX: null, addedAt: now - (200 - ids.length * 9) * DAY, startedAt: status === 'reading' ? now - 20 * DAY : fin ? fin - 14 * DAY : null, finishedAt: fin, lastReadAt: ex.lastReadAt || fin, finishDates: fin ? [fin] : [], sample: true,
+      shelfId: null, placeX: null, addedAt: now - (200 - ids.length * 9) * DAY, startedAt: status === 'reading' ? now - 20 * DAY : fin ? fin - 14 * DAY : null, finishedAt: fin, lastReadAt: ex.lastReadAt || fin, finishDates: fin ? [fin] : [], counted: fin ? [fin] : [], sample: true,
     };
     ids.push(id);
   }
@@ -78,7 +78,7 @@ export async function loadSample() {
     const blob = await drawCover(title, 'Little Black Classics', '#141414', '#F2F2F2');
     const coverId = await savePhoto(blob);
     const fin = status === 'read' ? now - (40 + no * 9) * DAY : null;
-    state.books[id] = { id, isbn: '', title, subtitle: '', authors: ['Various'], pages: 64, publisher: 'Sample', year: '', description: '', categories: [], coverUrl: '', coverId, ownCoverId: null, tint: await tintFromBlob(blob), status, tags: [], page: status === 'reading' ? 30 : status === 'read' ? 64 : 0, rating: status === 'read' ? 4 : 0, review: '', readCount: status === 'read' ? 1 : 0, order: status === 'reading' ? 3 : null, queue: null, collectionId: lbcId, collectionNo: no, shelfId: null, placeX: null, addedAt: now - 120 * DAY, startedAt: status === 'reading' ? now - 3 * DAY : null, finishedAt: fin, lastReadAt: status === 'reading' ? now - 3 * DAY : fin, finishDates: fin ? [fin] : [], sample: true };
+    state.books[id] = { id, isbn: '', title, subtitle: '', authors: ['Various'], pages: 64, publisher: 'Sample', year: '', description: '', categories: [], coverUrl: '', coverId, ownCoverId: null, tint: await tintFromBlob(blob), status, tags: [], page: status === 'reading' ? 30 : status === 'read' ? 64 : 0, rating: status === 'read' ? 4 : 0, review: '', readCount: status === 'read' ? 1 : 0, order: status === 'reading' ? 3 : null, queue: null, collectionId: lbcId, collectionNo: no, shelfId: null, placeX: null, addedAt: now - 120 * DAY, startedAt: status === 'reading' ? now - 3 * DAY : null, finishedAt: fin, lastReadAt: status === 'reading' ? now - 3 * DAY : fin, finishDates: fin ? [fin] : [], counted: fin ? [fin] : [], sample: true };
     ids.push(id);
   }
   state.collections[lbcId].seenRead = ids.filter((id) => state.books[id].collectionId === lbcId && state.books[id].status === 'read');

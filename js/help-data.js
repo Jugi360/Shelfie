@@ -35,7 +35,7 @@ export const HELP = [
     steps: ['On Home, find the book under “Reading now” and tap its page button.', 'Use +10, +1 or the slider, or type the page number.', 'Tap Save — Shelfie keeps track of how much you read each day.'] },
   { id: 'finish', group: 'reading', emoji: '🎉', title: 'Finish a book and rate it', go: '/home',
     words: 'finished done read complete rating stars review confetti',
-    steps: ['Open the page update for the book and tap “🎉 Finished it!”.', 'Enjoy the confetti, then tap the stars to rate it.', 'Read it ages ago? Choose “Read it” instead: it gets its tick, but doesn\'t count towards this year.'] },
+    steps: ['Open the page update for the book and tap “🎉 Finished it!”.', 'Enjoy the confetti, then tap the stars to rate it.', 'It counts towards your year if you added your pages while reading. Read it ages ago? Choose “Read it” instead: it just gets its tick.'] },
   { id: 'upnext', group: 'reading', emoji: '⏭️', title: 'Plan what to read next', go: '/home',
     words: 'up next queue order tbr to be read pick my next book random',
     steps: ['On a book\'s page, tap “Want to read” to add it to “Up next” on Home.', 'Tap “Edit order” to drag them into the order you want.', 'Can\'t decide? Tap “Pick my next book”.'] },
@@ -75,7 +75,7 @@ export const HELP = [
 
   { id: 'stats', group: 'fun', emoji: '📊', title: 'Stats, reading calendar and yearly goal', go: '/you',
     words: 'stats statistics calendar streak goal yearly books per month authors',
-    steps: ['Tap You at the bottom.', 'See your streak, books per month, favourite authors and reading calendar.', 'Tap “Change goal” to set how many books you want to read this year.'] },
+    steps: ['Tap You at the bottom.', 'See your streak, books per month, favourite authors and reading calendar. A book counts when you add your pages as you read, then finish it.', 'Tap “Change goal” to set how many books you want to read this year.'] },
   { id: 'reward', group: 'fun', emoji: '💝', title: 'The reward card', go: '/you',
     words: 'reward read 3 books dziugas buys one prize treat card',
     steps: ['The hearts on Home show how close you are: read 3 books and Dziugas buys you one 💕', 'Finish a book as normal — each one fills a heart.', 'Fill all three and the reward pops up. Tap “Claim my book” and go shopping!'] },

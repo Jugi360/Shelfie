@@ -1,4 +1,4 @@
-import { state, commit, books, finishedInYear, pagesByDay, streak, dayKey, authorsOf, byStatus, wipeEverything, rewardReady, isRead } from '../store.js';
+import { state, commit, books, finishedInYear, pagesByDay, streak, dayKey, authorsOf, byStatus, wipeEverything, rewardReady, isRead, goalFor, setGoal } from '../store.js';
 import { esc, icon, progressRing, promptSheet, confirmSheet, toast, plural, openSheet } from '../ui.js';
 import { haptic, showLove, confetti } from '../feel.js';
 import { rewardSheet } from '../sheets.js';
@@ -67,15 +67,16 @@ export function render() {
   const rated = books().filter((b) => b.rating);
   const avg = rated.length ? (rated.reduce((a, b) => a + b.rating, 0) / rated.length).toFixed(1) : '—';
   const monthsLeft = 12 - new Date().getMonth();
-  const need = Math.max(0, s.goal - fin.length);
+  const goal = goalFor(y), next = new Date().getMonth() === 11;
+  const need = Math.max(0, goal - fin.length);
   const pace = need === 0 ? 'Goal smashed — anything now is a bonus 🏆' : (monthsLeft === 1 ? `${need} more this month to hit it — go go go 💪` : `About ${Math.ceil(need / monthsLeft * 10) / 10} a month to get there`);
   return `<div class="stagger">
     <header class="top"><div><div class="hello">${s.name ? esc(s.name) + '’s reading life' : 'Your reading life'}</div><h1>You</h1></div>
       <button class="icon-btn" data-act="name" aria-label="Your name">${icon.edit}</button></header>
 
     <div class="card row gap" style="padding:20px">
-      <button data-act="show" data-w="finished" class="pressable" aria-label="Books finished this year">${progressRing(s.goal ? fin.length / s.goal : 0, 104, 11, `<span class="serif" style="font-size:28px">${fin.length}</span><span class="tiny muted" style="font-weight:500">of ${s.goal}</span>`)}</button>
-      <div class="grow stack" style="gap:6px"><b>${y} reading goal</b><span class="small muted">${pace}</span><button class="link" data-act="goal" style="text-align:left">Change goal</button></div>
+      <button data-act="show" data-w="finished" class="pressable" aria-label="Books finished this year">${progressRing(goal ? fin.length / goal : 0, 104, 11, `<span class="serif" style="font-size:28px">${fin.length}</span><span class="tiny muted" style="font-weight:500">of ${goal}</span>`)}</button>
+      <div class="grow stack" style="gap:6px"><b>${y} reading goal</b><span class="small muted">${pace}</span>${next ? `<span class="small" data-next-goal>✨ ${y + 1}: ${goalFor(y + 1)} books</span>` : ''}<button class="link" data-act="goal" style="text-align:left">Change goal</button></div>
     </div>
 
     <button class="reward pressable mt ${rewardReady() ? 'ready' : ''}" data-act="reward" style="width:100%;text-align:left">${icon.gift.replace('<svg', '<svg style="width:30px;height:30px;color:var(--accent);flex-shrink:0"')}
@@ -107,7 +108,8 @@ export function render() {
     <section class="section"><div class="section-head"><h2>Settings</h2></div>
       <div class="menu-list">
         <button class="menu-item" data-act="name"><span class="mi">${icon.you}</span>Your name<span class="mr">${esc(s.name || 'Add')}</span></button>
-        <button class="menu-item" data-act="goal"><span class="mi">${icon.chart}</span>Yearly goal<span class="mr">${s.goal} books</span></button>
+        <button class="menu-item" data-act="goal"><span class="mi">${icon.chart}</span>${y} goal<span class="mr">${goal} books</span></button>${next ? `
+        <button class="menu-item" data-act="goal" data-y="${y + 1}"><span class="mi">${icon.chart}</span>${y + 1} goal<span class="mr">${goalFor(y + 1)} books</span></button>` : ''}
         <button class="menu-item" data-act="reward"><span class="mi">${icon.gift}</span>Book reward<span class="mr">every ${s.rewardEvery}</span></button>
         <button class="menu-item" data-go="/help" style="width:100%;text-align:left"><span class="mi">💡</span><span class="grow">Help &amp; how-tos</span><span class="mr">Watch how</span></button>
         ${filmSeen() ? `<button class="menu-item" data-go="/intro?preview=1" data-anim="space" style="width:100%;text-align:left"><span class="mi">💗</span><span class="grow">Our anniversary film</span><span class="mr">Watch again</span></button>` : ''}
@@ -135,7 +137,7 @@ export const actions = {
   day: (el) => { haptic('tap'); Stats.day(el.dataset.d); },
   author: (el) => { haptic('tap'); Stats.author(el.dataset.a); },
   name: async () => { const v = await promptSheet({ title: 'What should Shelfie call you?', value: state.settings.name, label: 'Your name', yes: 'Save' }); if (v !== null) { state.settings.name = v; commit(); } },
-  goal: async () => { const v = await promptSheet({ title: `Books to read in ${new Date().getFullYear()}`, value: String(state.settings.goal), type: 'number', label: 'Yearly goal', yes: 'Set goal' }); const n = parseInt(v, 10); if (n > 0 && n < 1000) { state.settings.goal = n; commit(); toast('Goal set — you\'ve got this ✨'); } },
+  goal: async (el) => { const y = Number(el.dataset.y) || new Date().getFullYear(); const v = await promptSheet({ title: `Books to read in ${y}`, value: String(goalFor(y)), type: 'number', label: `${y} goal`, yes: 'Set goal' }); const n = parseInt(v, 10); if (n > 0 && n < 1000) { setGoal(y, n); toast('Goal set — you\'ve got this ✨'); } },
   reward: () => {
     if (rewardReady()) { rewardSheet(); return; }
     const s = state.settings;

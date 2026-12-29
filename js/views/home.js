@@ -1,4 +1,4 @@
-import { state, readingNow, upNext, byStatus, shelfCounts, finishedInYear, streak, pagesToday, authorsOf, reorder, rewardReady } from '../store.js';
+import { state, readingNow, upNext, byStatus, shelfCounts, finishedInYear, streak, pagesToday, authorsOf, reorder, rewardReady, goalFor } from '../store.js';
 import { esc, icon, coverHTML, bookTint, greeting, timeAgo, progressRing, makeSortable, plural } from '../ui.js';
 import { updatePageSheet, pickNext, queueSheet, rewardSheet } from '../sheets.js';
 import { openScanner } from '../scanner.js';
@@ -40,6 +40,7 @@ export function render() {
   const unsorted = byStatus('unsorted').length;
   const year = new Date().getFullYear();
   const done = finishedInYear(year).length;
+  const goal = goalFor(year);
   const st = streak();
   const today = pagesToday();
   const empty = !Object.keys(state.books).length;
@@ -68,8 +69,8 @@ export function render() {
     </section>
     <section class="section">
       <button class="card goal-mini pressable" data-go="/you" style="width:100%;text-align:left">
-        ${progressRing(s.goal ? done / s.goal : 0, 64, 7, `${done}<small class="tiny muted" style="font-weight:500">/${s.goal}</small>`)}
-        <span class="grow"><b>${year} reading goal</b><br><span class="small muted">${done >= s.goal ? 'Goal smashed! 🏆' : `${s.goal - done} to go — you've got this`}</span></span>${icon.chart.replace('<svg', '<svg style="width:22px;height:22px;color:var(--accent)"')}</button>
+        ${progressRing(goal ? done / goal : 0, 64, 7, `${done}<small class="tiny muted" style="font-weight:500">/${goal}</small>`)}
+        <span class="grow"><b>${year} reading goal</b><br><span class="small muted">${done >= goal ? 'Goal smashed! 🏆' : `${goal - done} to go — you've got this`}</span></span>${icon.chart.replace('<svg', '<svg style="width:22px;height:22px;color:var(--accent)"')}</button>
     </section>
     <section class="section">
       <div class="section-head"><h2>My shelves</h2></div>

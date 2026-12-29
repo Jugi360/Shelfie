@@ -28,6 +28,7 @@ const blank = () => ({
     name: '',
     onboarded: false,
     goal: 24,
+    goals: { 2027: 50 },
     rewardEvery: 3,
     rewardFrom: 'Dziugas',
     rewardProgress: 0,
@@ -80,11 +81,12 @@ export async function load() {
   seriesFirst();
   tidyUnread();
   tidyTicked();
+  tidyTracked();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   return state;
 }
 
-export function replaceState(next) { state = Object.assign(blank(), next); state.settings = Object.assign(blank().settings, next.settings || {}); seriesFirst(); tidyUnread(); tidyTicked(); commit(); }
+export function replaceState(next) { state = Object.assign(blank(), next); state.settings = Object.assign(blank().settings, next.settings || {}); seriesFirst(); tidyUnread(); tidyTicked(); tidyTracked(); commit(); }
 
 // Once: "set" used to be the default, so her series were saved as sets. Everything becomes a series,
 // except a real collection like the Penguin Little Black Classics (or one with numbered look-alike covers).
@@ -149,11 +151,12 @@ export function forgetFinish(id) {
   const dates = b.finishDates || [];
   const log = [...new Set(dates.flatMap((t) => finishLog(id, t)))];
   const was = { book: Object.assign({}, b), reward: s.rewardProgress, done: c ? c.completedAt : null };
+  const counted = (state.settings.trackedOnly ? dates.filter((t) => isCounted(b, t)) : dates).length; // older copies: every finish counted
   b.tookBack = { finishDates: dates, readCount: b.readCount, log };
   state.log = state.log.filter((e) => !log.includes(e));
-  s.rewardProgress = Math.max(0, (s.rewardProgress || 0) - dates.length);
+  s.rewardProgress = Math.max(0, (s.rewardProgress || 0) - counted);
   if (b.pages && b.page >= b.pages) b.page = Math.max(0, b.finishFrom != null ? b.finishFrom : log.length ? b.pages - log[log.length - 1].pages : 0);
-  Object.assign(b, { readCount: 0, finishDates: [], finishedAt: null, finishFrom: null });
+  Object.assign(b, { readCount: 0, counted: [], finishDates: [], finishedAt: null, finishFrom: null });
   if (b.status === 'read') b.status = 'unread';
   if (c && c.completedAt && collectionProgress(c.id).read < c.total) c.completedAt = null;
   return () => {
@@ -179,23 +182,38 @@ function tidyTicked() {
     const dates = b.finishDates || [];
     if (b.status !== 'read' || b.startedAt || !dates.length || logged.has(b.id) || dates.some(byHand)) continue;
     b.tickedOn = dates;
-    Object.assign(b, { finishDates: [], finishedAt: null, finishFrom: null, readCount: Math.max(1, b.readCount || 0) });
+    Object.assign(b, { counted: [], finishDates: [], finishedAt: null, finishFrom: null, readCount: Math.max(1, b.readCount || 0) });
     s.rewardProgress = Math.max(0, (s.rewardProgress || 0) - dates.length);
   }
 }
 
-// She ticked it "Read it", and she really did finish it just now: count it.
-export function countAsFinished(id) {
-  const b = state.books[id]; if (!b || b.status !== 'read') return false;
-  const now = Date.now();
-  b.finishDates = (b.finishDates || []).concat(now);
-  b.finishedAt = now;
-  b.finishFrom = b.page || 0;
-  b.readCount = Math.max(b.readCount || 0, b.finishDates.length, 1);
-  if (b.pages) b.page = b.pages;
-  bumpReward();
+// What counts towards her year: only books she tracked. b.counted holds the finish dates that count. A finish counts when
+// she had added pages for the book since the last time she finished it, or typed her way to the last page.
+const wasTracked = (b, t) => {
+  const before = Math.max(0, ...(b.finishDates || []).filter((x) => x < t));
+  return state.log.some((e) => e.bookId === b.id && e.pages > 0 && !e.fin && e.t > before && e.t < t - 2000);
+};
+// Once: finishes with no pages behind them (books she was only adding to Shelfie) stop counting. They stay read.
+function tidyTracked() {
+  const s = state.settings; if (s.trackedOnly) return;
+  s.trackedOnly = true;
+  for (const b of Object.values(state.books)) {
+    const dates = b.finishDates || []; if (!dates.length) continue;
+    b.counted = b.sample ? dates.slice() : dates.filter((t) => wasTracked(b, t));
+    const off = dates.filter((t) => !b.counted.includes(t));
+    if (!off.length) continue;
+    const log = [...new Set(off.flatMap((t) => finishLog(b.id, t)))]; // pages filled in by tapping "Finished", not read
+    if (log.length) { b.untracked = log; state.log = state.log.filter((e) => !log.includes(e)); }
+    s.rewardProgress = Math.max(0, (s.rewardProgress || 0) - off.length);
+  }
+}
+export const isCounted = (b, t) => (b.counted || []).includes(t);
+// Her own say in the stats: count this finish, or don't.
+export function setCounted(id, t, on) {
+  const b = state.books[id]; if (!b || !t || isCounted(b, t) === !!on) return;
+  b.counted = on ? (b.counted || []).concat(t) : b.counted.filter((x) => x !== t);
+  if (on) bumpReward(); else state.settings.rewardProgress = Math.max(0, (state.settings.rewardProgress || 0) - 1);
   commit();
-  return true;
 }
 
 // Change when a book was finished. was = the old date (or null to add one), t = the new one (null takes that one away).
@@ -203,6 +221,7 @@ export function setFinishDate(id, was, t) {
   const b = state.books[id]; if (!b) return;
   const dates = (b.finishDates || []).filter((x) => x !== was);
   if (was) for (const e of finishLog(id, was)) { if (t) { e.d = dayKey(t); e.fin = t; e.t = t; } else state.log = state.log.filter((x) => x !== e); }
+  if (was && isCounted(b, was)) { if (t) b.counted = b.counted.map((x) => (x === was ? t : x)); else setCounted(id, was, false); }
   if (t) dates.push(t); else b.readCount = Math.max(1, (b.readCount || 1) - 1);
   b.finishDates = dates.sort((x, y) => x - y);
   b.finishedAt = dates.length ? dates[dates.length - 1] : null;
@@ -235,7 +254,7 @@ export function updateBook(id, patch, opts) {
   return b;
 }
 
-export function setStatus(id, status) {
+export function setStatus(id, status, { typed = false } = {}) {
   const b = state.books[id];
   if (!b) return { finished: false };
   const prev = b.status;
@@ -246,7 +265,7 @@ export function setStatus(id, status) {
     if (undo) b.page = 0;
   }
   b.status = status;
-  let finished = false;
+  let finished = false, counted = false;
   if (status === 'reading') {
     b.order = -1; // newly started goes to top
     b.startedAt = b.startedAt || Date.now();
@@ -260,13 +279,15 @@ export function setStatus(id, status) {
     if (prev === 'reading') {
       finished = true;
       const now = Date.now();
+      counted = typed || wasTracked(b, now + 2001);
+      if (counted) b.counted = (b.counted || []).concat(now);
       b.finishedAt = now;
       b.finishDates = (b.finishDates || []).concat(now);
       b.finishFrom = b.page || 0;
       b.readCount = (b.readCount || 0) + 1;
-      if (b.pages && b.page < b.pages) logPages(id, b.pages - b.page, now);
+      if (counted && b.pages && b.page < b.pages) logPages(id, b.pages - b.page, now);
       if (b.pages) b.page = b.pages;
-      bumpReward();
+      if (counted) bumpReward();
     } else {
       b.readCount = Math.max(1, b.readCount || 0);
     }
@@ -274,14 +295,15 @@ export function setStatus(id, status) {
   normaliseReadingOrder();
   normaliseQueue();
   commit();
-  return { finished, undo };
+  return { finished, counted, undo };
 }
 
-export function finishBook(id) {
+// typed: she entered pages up to the end, rather than just tapping Finished
+export function finishBook(id, opts) {
   const b = state.books[id];
   if (!b || b.status === 'read') return { finished: false };
   if (b.status !== 'reading') { b.status = 'reading'; }
-  return setStatus(id, 'read');
+  return setStatus(id, 'read', opts);
 }
 
 function bumpReward() {
@@ -533,9 +555,16 @@ export function bookPlace(bookId) {
 }
 
 // ---------- stats ----------
+// Each year has its own goal. 2027: 50 books, set by Dziugas for her.
+export function goalFor(y = new Date().getFullYear()) {
+  const g = state.settings.goals || {}, ys = Object.keys(g).map(Number).filter((x) => x <= y);
+  return ys.length ? g[Math.max(...ys)] : state.settings.goal;
+}
+export function setGoal(y, n) { state.settings.goals = Object.assign({}, state.settings.goals, { [y]: n }); commit(); }
+
 export function finishedInYear(y = new Date().getFullYear()) {
   const out = [];
-  for (const b of books()) if (isRead(b)) for (const t of b.finishDates || []) if (new Date(t).getFullYear() === y) out.push({ book: b, t });
+  for (const b of books()) if (isRead(b)) for (const t of b.counted || []) if (new Date(t).getFullYear() === y) out.push({ book: b, t });
   return out.sort((a, b) => a.t - b.t);
 }
 export function pagesByDay() {

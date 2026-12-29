@@ -2,7 +2,7 @@
 import {
   state, addBook, updateBook, setStatus, setPage, toggleTag, deleteBook, book as getBook, books, authorsOf, TAGS, STATUSES,
   addNote, updateNote, deleteNote, addCollection, collectionBooks, collectionProgress, checkCollectionComplete, placeBookOnShelf,
-  addRoom, addCase, addShelf, readingNow, upNext, reorder, rewardReady, claimReward, rememberBarcode, findByISBN, kindWord, forgetFinish, countAsFinished, savePhoto, COLLECTION_COLORS, finishBook, logPages, commit,
+  addRoom, addCase, addShelf, readingNow, upNext, reorder, rewardReady, claimReward, rememberBarcode, findByISBN, kindWord, forgetFinish, savePhoto, COLLECTION_COLORS, finishBook, logPages, commit,
 } from './store.js';
 import { openSheet, esc, icon, coverHTML, hydratePhotos, toast, stars, makeSortable, promptSheet, confirmSheet, pickPhoto, shrinkImage, $, $$ } from './ui.js';
 import { haptic, sound, confetti, showLove } from './feel.js';
@@ -216,6 +216,7 @@ export function updatePageSheet(id) {
       <div class="row gap" style="width:100%"><button class="chip white" data-d="-1">−1</button><input type="range" min="0" max="${b.pages}" value="${start}" aria-label="Page slider" class="grow" data-drag><button class="chip white" data-d="1">+1</button></div>
       <div class="row between tiny muted" style="width:100%"><span data-gain>+0 pages today</span><span>of ${b.pages}</span></div>
     </div>
+    ${start === 0 ? `<div class="card row gap mt" style="padding:14px"><span class="grow"><b class="small">I was already on this page</b><br><span class="tiny muted">Turn on if you started it before Shelfie, so it doesn't count as today's reading.</span></span><button class="toggle" data-already role="switch" aria-checked="false" aria-label="I was already on this page"></button></div>` : ''}
     <p class="field mt"><span>Also mark it as</span></p>
     <div class="chips wrap tag-chips mt-s">${TAGS.map((t) => `<button class="chip white ${(b.tags || []).includes(t.id) ? 'on' : ''}" data-tag="${t.id}">${t.label}</button>`).join('')}</div>
     <div class="row gap mt"><button class="btn ghost grow" data-finish>🎉 Finished it!</button><button class="btn grow" data-save>Save</button></div>`, { label: 'Update page' });
@@ -223,6 +224,7 @@ export function updatePageSheet(id) {
   s.el.style.setProperty('--cover-w', '50px');
   s.body.querySelector('.cover').style.width = '50px';
   const num = s.body.querySelector('.big-num'), range = s.body.querySelector('input[type=range]');
+  const already = () => !!s.body.querySelector('[data-already].on');
   const set = (v, from) => {
     page = Math.max(0, Math.min(b.pages, Math.round(v) || 0));
     if (from !== 'num') num.value = page;
@@ -230,10 +232,11 @@ export function updatePageSheet(id) {
     range.style.setProperty('--p', (page / b.pages * 100) + '%');
     s.body.querySelector('[data-pct]').textContent = Math.round(page / b.pages * 100);
     const g = page - start;
-    s.body.querySelector('[data-gain]').textContent = (g >= 0 ? '+' : '−') + Math.abs(g) + ' pages today';
+    s.body.querySelector('[data-gain]').textContent = already() ? 'Starting page' : (g >= 0 ? '+' : '−') + Math.abs(g) + ' pages today';
   };
   set(start);
   s.body.addEventListener('click', (e) => {
+    const al = e.target.closest('[data-already]'); if (al) { al.setAttribute('aria-checked', al.classList.toggle('on')); set(page); haptic('select'); }
     const d = e.target.closest('[data-d]'); if (d) { haptic('select'); set(page + Number(d.dataset.d)); num.classList.remove('bump'); void num.offsetWidth; num.classList.add('bump'); }
     const t = e.target.closest('[data-tag]'); if (t) { toggleTag(id, t.dataset.tag); t.classList.toggle('on'); haptic('select'); }
   });
@@ -242,28 +245,27 @@ export function updatePageSheet(id) {
   let lastTick = page;
   range.addEventListener('input', () => { set(range.value, 'range'); if (Math.abs(page - lastTick) >= 10) { haptic('select'); lastTick = page; } });
   s.body.querySelector('[data-save]').onclick = () => {
-    if (page >= b.pages && b.pages) { s.close(); finishFlow(id); return; }
+    if (page >= b.pages && b.pages) { s.close(); finishFlow(id, { typed: !already() }); return; }
+    if (already()) { updateBook(id, { page, lastReadAt: Date.now() }); toast(`Starting from page ${page} 📖`); s.close(); return; }
     setPage(id, page);
     haptic('success'); sound('soft');
     const g = page - start;
     toast(g > 0 ? `+${g} pages — lovely ✨` : 'Saved');
     s.close();
   };
-  s.body.querySelector('[data-finish]').onclick = () => { s.close(); finishFlow(id); };
+  s.body.querySelector('[data-finish]').onclick = () => { s.close(); finishFlow(id, { typed: page > start && !already() }); };
 }
 
 // ---------- finishing a book ----------
-export function finishFlow(id) {
+export function finishFlow(id, opts) {
   const b = getBook(id); if (!b) return;
-  if (!finishBook(id).finished) return; // already finished (e.g. a double tap)
-  celebrate(id);
-}
-function celebrate(id) {
+  const { finished, counted } = finishBook(id, opts);
+  if (!finished) return; // already finished (e.g. a double tap)
   const completed = checkCollectionComplete(id);
   haptic('success'); sound('done');
   confetti(1.4);
   setTimeout(() => confetti(0.8), 450);
-  setTimeout(() => rateSheet(id, { justFinished: true, completed }), 650);
+  setTimeout(() => rateSheet(id, { justFinished: true, completed, counted }), 650);
 }
 
 export function rateSheet(id, opts = {}) {
@@ -271,7 +273,7 @@ export function rateSheet(id, opts = {}) {
   let rating = b.rating || 0;
   const series = b.collectionId ? collectionBooks(b.collectionId).find((x) => x.id !== id && x.status !== 'read' && (x.collectionNo ?? 0) > (b.collectionNo ?? 0)) : null;
   const s = openSheet(`
-    ${opts.justFinished ? `<div class="center"><div style="font-size:44px;line-height:1">🎉</div><h2 class="sheet-title mt-s">You finished it!</h2><p class="muted">${esc(b.title)}</p></div>` : `<h2 class="sheet-title">Your thoughts</h2><p class="muted">${esc(b.title)}</p>`}
+    ${opts.justFinished ? `<div class="center"><div style="font-size:44px;line-height:1">🎉</div><h2 class="sheet-title mt-s">You finished it!</h2><p class="muted">${esc(b.title)}</p>${opts.counted ? '' : '<p class="tiny muted mt-s" data-uncounted>Ticked off as read. It isn\'t in your yearly count, because no pages were added while reading it.</p>'}</div>` : `<h2 class="sheet-title">Your thoughts</h2><p class="muted">${esc(b.title)}</p>`}
     <div class="center mt">${stars(rating, { big: true, act: 'rate' })}</div>
     <p class="field mt"><span>Quick tags</span></p>
     <div class="chips wrap tag-chips mt-s">${TAGS.map((t) => `<button class="chip white ${(b.tags || []).includes(t.id) ? 'on' : ''}" data-tag="${t.id}">${t.label}</button>`).join('')}</div>
@@ -301,7 +303,7 @@ function afterFinish(opts) {
   if (opts.completed) {
     setTimeout(() => { confetti(2.2); setTimeout(() => confetti(1.5), 600); haptic('heavy'); toast('Collection complete! 🏆 You read every single one'); }, 300);
   }
-  if (rewardReady()) setTimeout(rewardSheet, opts.completed ? 2200 : 400);
+  if (opts.counted && rewardReady()) setTimeout(rewardSheet, opts.completed ? 2200 : 400);
   else if (Math.random() < 0.5) setTimeout(() => showLove('So proud of you for finishing it 🥹❤️ — Dziugas'), 700);
 }
 
@@ -350,7 +352,7 @@ export function statusSheet(id) {
       if (st === 'read' && b.status === 'read') { // an old book, unless she says otherwise
         const done = checkCollectionComplete(id);
         if (done) confetti(1);
-        toast('Marked as read ✓', { action: 'I just finished it', onAction: () => { if (countAsFinished(id)) celebrate(id); }, ms: 6000 });
+        toast('Marked as read ✓');
         return;
       }
       toast(st === 'reading' ? 'Moved to Reading now 📖' : `Moved to ${STATUS_CHOICES.find((x) => x[0] === st)[1]}`, undo ? { action: 'Undo', onAction: undo, ms: 5000 } : {});

@@ -46,7 +46,7 @@ export async function drawRecap(year = new Date().getFullYear()) {
     else { x.fillStyle = '#3B1F2B'; x.font = '600 26px Fraunces, Georgia, serif'; x.fillText(b.title.slice(0, 14), X + 16, Y + ch - 60); }
     x.restore();
   }
-  const favs = books().filter((b) => (b.tags || []).includes('fav') && isRead(b) && (b.finishDates || []).some((t) => new Date(t).getFullYear() === year));
+  const favs = books().filter((b) => (b.tags || []).includes('fav') && isRead(b) && (b.counted || []).some((t) => new Date(t).getFullYear() === year));
   x.fillStyle = '#3B1F2B'; x.font = '600 44px Fraunces, Georgia, serif';
   const top = favs[0] || [...fin].sort((a, b) => (b.book.rating || 0) - (a.book.rating || 0))[0]?.book;
   if (top) { x.fillText('Favourite:', 90, H - 300); x.font = 'italic 500 50px Fraunces, Georgia, serif'; x.fillStyle = '#C93C74'; x.fillText(top.title.slice(0, 32), 90, H - 240); x.fillStyle = '#85606E'; x.font = '500 34px "DM Sans", sans-serif'; x.fillText(authorsOf(top), 90, H - 176); }

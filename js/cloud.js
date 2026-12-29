@@ -184,6 +184,7 @@ function restoreVault(v) {
   for (const n of Object.values(copy.notes || {})) n.photoId = null;
   for (const s of Object.values(copy.shelves || {})) s.photoIds = [];
   copy.settings = Object.assign({}, state.settings, copy.settings, { cloudRole: 'owner', onboarded: true, loveMessages: state.settings.loveMessages });
+  for (const k of ['tickedFix', 'trackedOnly', 'seriesFirst']) copy.settings[k] = !!(v.settings || {})[k]; // an older copy still needs its one-time clean-ups
   replaceState(copy);
   try { localStorage.removeItem('shelfie-synced'); } catch (e) {}
   import('./covers.js').then((m) => m.finishCoverWork());

@@ -1,5 +1,5 @@
 // Edit a book's details by hand (title, author, pages, page you're on...).
-import { book as getBook, updateBook, setPage, isRead, setFinishDate, dayKey } from './store.js';
+import { book as getBook, updateBook, isRead, setFinishDate, dayKey } from './store.js';
 import { openSheet, esc, toast } from './ui.js';
 import { haptic } from './feel.js';
 
@@ -24,7 +24,7 @@ export function editBookSheet(id) {
     if (pages) page = Math.min(page, pages);
     const title = String(fd.get('title')).trim() || b.title;
     updateBook(id, { title, subtitle: String(fd.get('subtitle')).trim(), authors: String(fd.get('authors')).split(',').map((x) => x.trim()).filter(Boolean), pages, year: String(fd.get('year')).trim(), publisher: String(fd.get('publisher')).trim() }, { silent: true });
-    if (page !== (b.page || 0)) setPage(id, page); else updateBook(id, {});
+    updateBook(id, { page }); // a correction, not reading: it never adds to her pages
     const fin = String(fd.get('fin') || '');
     if (fin && fin <= dayKey() && fin !== (last ? dayKey(last) : '')) setFinishDate(id, last, new Date(fin + 'T12:00:00').getTime());
     haptic('success'); toast('Saved'); s.close();

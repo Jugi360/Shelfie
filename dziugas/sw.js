@@ -1,6 +1,6 @@
 // Dziugas's Shelfie: opens instantly and works offline. Completely separate from the service worker in the folder above.
 // Bump VERSION whenever something in this folder changes. Every saved copy here starts with "dz-", and only those are ever cleaned up.
-const VERSION = 'dz-shelfie-v1.0.1';
+const VERSION = 'dz-shelfie-v1.0.2';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icons/his-32.png', './icons/his-180.png', './icons/his-192.png',
   './css/app.css',

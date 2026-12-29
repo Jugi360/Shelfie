@@ -1,0 +1,66 @@
+/* Dziugas's own shelf: the light blue look of dziugas.ie. Loaded for everyone, only used on his phone. */
+@font-face { font-family: "Inter Tight"; font-weight: 100 900; font-display: swap; src: url(../fonts/inter-tight-latin-wght-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 100 900; font-display: swap; src: url(../fonts/inter-latin-wght-normal.woff2) format("woff2"); }
+.mine {
+  --bg: #F1F4FF; --card: #FFFFFF; --ink: #0B1022; --muted: #59637F; --muted-2: #8C97B8;
+  --accent: #2F5BEA; --accent-dark: #2148CC;
+  --pink-soft: #DCE5FE; --pink-faint: #EAEFFE;
+  --lilac: #E4EAFE; --lilac-ink: #2148CC; --mint: #DDF1E7; --mint-ink: #1F7A54; --peach: #E4EAFE; --peach-ink: #2148CC;
+  --line: #E1E7FB;
+  --a-rgb: 47, 91, 234; --i-rgb: 18, 28, 74; --pop-rgb: 90, 130, 250;
+  --ink-2: #404A66; --ink-3: #36405C; --off: #CDD8FB; --grab: #C3CFF5;
+  --pop: #5A82FA; --pop-2: #8FAEFF; --pop-3: #3E6BFF; --pop-4: #C6D6FF; --toast-a: #A9C0FF;
+  --h0: #E6ECFE; --h1: #C3D2FC; --h2: #8FAAF7; --h3: #557CF0; --h4: #2148CC;
+  --shadow-s: 0 2px 12px rgba(30, 50, 140, .07);
+  --shadow-m: 0 10px 28px rgba(30, 50, 140, .12);
+  --shadow-l: 0 18px 44px rgba(20, 35, 110, .22);
+  --r-xl: 26px; --r-l: 20px;
+  --serif: "Inter Tight", "Inter", -apple-system, system-ui, sans-serif;
+  --sans: "Inter", -apple-system, system-ui, "Segoe UI", sans-serif;
+}
+body.mine { font-family: var(--sans); color: var(--ink); background: var(--bg); }
+.mine.screen { font-family: var(--sans); color: var(--ink); background: radial-gradient(130% 420px at 20% 0, #F8FAFF 0, #E6ECFF 60%, rgba(241, 244, 255, 0) 100%) no-repeat, var(--bg); }
+.hers.screen { font-family: var(--sans); color: var(--ink); }
+.mine h1, .mine h2, .mine h3 { font-weight: 720; letter-spacing: -.02em; }
+.mine .card, .mine .stat, .mine .rcard, .mine .note, .mine .menu-list { border: 1px solid var(--line); }
+.mine .note blockquote { font-style: normal; font-weight: 600; font-size: 17px; }
+.mine .stat b, .mine .pager .big-num, .mine .ring-label { font-variant-numeric: tabular-nums; }
+.mine .space-pill .sp-ico svg { width: 17px; height: 17px; }
+.space-pill .sp-ico.his { background: #DCE5FE; color: #2F5BEA; }
+.space-pill .sp-ico.her { background: #F9D9E3; color: #C93C74; }
+.space-pill .sp-ico svg { width: 17px; height: 17px; }
+.space-pill.on .sp-ico.his { background: #2F5BEA; color: #fff; }
+.space-pill.on .sp-ico.her { background: #C93C74; color: #fff; }
+
+/* today */
+.daycard { display: flex; align-items: center; gap: 18px; padding: 18px; border-radius: 24px; background: linear-gradient(155deg, #2F5BEA, #4F76F2); color: #fff; box-shadow: 0 14px 34px -12px rgba(30, 50, 140, .55); --pink-soft: rgba(255, 255, 255, .24); --accent: #fff; }
+.daycard .ring-label { color: #fff; }
+.daycard .big { font-size: 25px; line-height: 1; font-weight: 720; font-family: var(--serif); }
+.daycard .sub { font-size: 13px; opacity: .88; line-height: 1.4; }
+.daycard .btn { background: #fff; color: #2148CC; box-shadow: none; min-height: 44px; padding: 0 18px; margin-top: 10px; align-self: flex-start; }
+.quick2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+
+/* "I read till page…" */
+.till { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.till .from-row { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--muted); min-height: 44px; }
+.till .from-row input { width: 76px; min-height: 40px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--pink-faint); color: var(--ink); text-align: center; font: 650 17px/1 var(--sans); outline: none; }
+.till .from-row input:focus { border-color: var(--accent); }
+.till .big-num { font-family: var(--serif); font-size: 64px; font-weight: 720; line-height: 1.05; width: 190px; text-align: center; border: 0; border-bottom: 3px solid var(--pink-soft); border-radius: 0; background: transparent; color: var(--ink); outline: none; padding: 0; -moz-appearance: textfield; appearance: textfield; font-variant-numeric: tabular-nums; }
+.till .big-num:focus { border-bottom-color: var(--accent); }
+.till .big-num::placeholder { color: #C3CFF5; }
+.till input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.till .gain { min-height: 26px; font-weight: 650; font-size: 15px; color: var(--accent-dark); margin-top: 8px; text-align: center; }
+.till .gain.plain { color: var(--muted); font-weight: 500; }
+
+/* reading log on a book */
+.rlog { display: flex; flex-direction: column; }
+.rlog .rl { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.rlog .rl:last-child { border-bottom: 0; }
+.rlog .rl b { margin-left: auto; color: var(--accent-dark); font-variant-numeric: tabular-nums; }
+.mine .bars.wk { height: 120px; }
+.mine .bars .b.now span { color: var(--accent-dark); font-weight: 700; }
+
+/* small things */
+.mine .toast:not(.show) { box-shadow: none; }
+.mine .scanner { background: #0B1022; }
+.mine .scan-frame .laser { box-shadow: 0 0 14px 3px rgba(62, 107, 255, .7); }

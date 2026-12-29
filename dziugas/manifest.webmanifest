@@ -1,0 +1,30 @@
+{
+  "name": "Shelfie",
+  "short_name": "Shelfie",
+  "description": "My books, pages, stats and notes.",
+  "start_url": "./#/home",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F1F4FF",
+  "theme_color": "#E9EFFF",
+  "icons": [
+    {
+      "src": "./icons/his-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/his-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/his-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "./"
+}

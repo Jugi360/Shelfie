@@ -49,6 +49,8 @@ It's a **web app (PWA)**. It installs onto an iPhone's Home Screen and runs like
 
 **1.9.5:** choosing "Read it" for a book she wasn't reading only ticks it off. It no longer counts towards the year, the goal, the months or the gift book. Only finishing a book from Reading now counts (or tapping "I just finished it" in the message that appears). Books ticked off that way before are fixed once, automatically.
 
+**1.9.6:** Dziugas can add books for her. On his phone: **Add books for her** → Scan or Search → Send. Her phone looks them up and adds them when she opens Shelfie (by default into "to sort", so she swipes read / not yet). Books she already has are skipped. They travel as `love` rows with `sort = 9000`, so there is no database change; at most about 250 books an hour.
+
 ## New in 1.8 ✨
 
 - **Instant pictures:** every LPS and Sonny Angel picture now ships inside Shelfie (about 11 MB) and is saved on the phone the first time she opens the app on Wi-Fi. After that nothing waits on the internet. You → *LPS & Sonny Angel pictures* shows the progress (or saves them right away).

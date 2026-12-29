@@ -19,6 +19,7 @@ let partnerUpdated = {}; // kind -> updated_at
 let lovePool = [];      // [{id, text, sort}]
 let loveSent = [];      // recent "send now" notes, for his history
 let loveRate = null;    // how often random notes pop up (about 1 in N taps), set from his phone
+let booksSent = [];     // lists of books he sent her: [{id, count, created_at, seen_at}]
 let lastSync = 0, syncState = 'idle', syncTimer = 0, unsubCommit = null, channel = null;
 const listeners = new Set();
 export function onCloud(fn) { listeners.add(fn); return () => listeners.delete(fn); }
@@ -36,6 +37,7 @@ export const cloud = {
   get lovePool() { return lovePool; },
   get loveSent() { return loveSent; },
   get loveRate() { return loveRate || 15; },
+  get booksSent() { return booksSent; },
   get lastSync() { return lastSync; },
   get syncState() { return syncState; },
 };
@@ -130,12 +132,14 @@ async function ownerStart() {
   await pullLovePool();
   listenOwner();
   await deliverPending();
+  receiveBooks();
   pingOpened();
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (!me || me.role !== 'owner') return;
-    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); syncNow(); }
-    else if (Date.now() - hiddenAt > 20 * 60 * 1000) { pingOpened(); deliverPending(); pullLovePool(); }
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); syncNow(); return; }
+    receiveBooks();
+    if (Date.now() - hiddenAt > 20 * 60 * 1000) { pingOpened(); deliverPending(); pullLovePool(); }
     else deliverPending();
   });
 }
@@ -167,6 +171,7 @@ async function firstSyncCheck() {
     window.dispatchEvent(new CustomEvent('shelfie-toast', { detail: `Welcome back! ${Object.keys(vault.data.books).length} books restored ✨` }));
   } else if (vault && hasLibrary(vault.data) && localHas && (vault.data.updatedAt || 0) > (state.updatedAt || 0) + 60000 && !sameLibrary(vault.data)) {
     window.dispatchEvent(new CustomEvent('shelfie-conflict', { detail: { cloudBooks: Object.keys(vault.data.books).length, cloudAt: vault.data.updatedAt, localBooks: books().length, restore: () => { restoreVault(vault.data); scheduleSync(100); } } }));
+    holdBooks = true; // books from him wait until the next time she opens it, so her choice can't lose them
     return; // wait for her choice before uploading
   }
   await syncNow(true);
@@ -227,7 +232,7 @@ export async function syncNow(force) {
 const RATE = 7000;
 async function fetchLoveRate() {
   const c = await client();
-  const { data, error } = await c.from('love').select('id,sort').eq('kind', 'now').gte('sort', RATE).order('created_at', { ascending: false }).limit(1);
+  const { data, error } = await c.from('love').select('id,sort').eq('kind', 'now').gte('sort', RATE).lt('sort', BOOKS).order('created_at', { ascending: false }).limit(1);
   if (error) throw friendly(error);
   const row = data && data[0];
   if (row) loveRate = Math.max(3, Math.min(60, row.sort - RATE));
@@ -242,6 +247,57 @@ export async function setLoveRate(n) {
     : await c.from('love').insert({ kind: 'now', text: '💕', sort: RATE + rate, delivered_at: t, seen_at: t });
   if (error) throw friendly(error);
   loveRate = rate; emit();
+}
+
+// Books he adds for her: rows with sort = 9000 that are already "delivered" (so they never pop up as a note) and get
+// their seen_at once her phone has put them on her shelves. No database changes needed.
+const BOOKS = 9000;
+export async function sendBooks(list, where, onSent) {
+  const c = await client();
+  const rows = [];
+  let cur = [], from = [];
+  const pack = (b) => JSON.stringify({ s: where, b });
+  const push = () => { if (cur.length) rows.push({ text: pack(cur), books: from }); cur = []; from = []; };
+  for (const b of list) { // a message holds 500 characters, so a long list travels in a few of them
+    const one = [b.isbn || '', String(b.title || '').slice(0, 90), String((b.authors || [])[0] || '').slice(0, 40), b.barcode || ''];
+    if (cur.length && pack(cur.concat([one])).length > 490) push();
+    cur.push(one); from.push(b);
+  }
+  push();
+  for (const r of rows) {
+    const { error } = await c.from('love').insert({ kind: 'now', text: r.text, sort: BOOKS, delivered_at: new Date().toISOString() });
+    if (error) { await loadBooksSent().catch(() => {}); emit(); throw /notes an hour/i.test(error.message || '') ? new Error('That\'s a lot of books! The rest are still in your list. Send them in an hour.') : friendly(error); }
+    onSent && onSent(r.books);
+  }
+  await loadBooksSent().catch(() => {}); emit();
+}
+async function loadBooksSent() {
+  const c = await client();
+  const { data } = await c.from('love').select('id,text,created_at,seen_at').eq('kind', 'now').gte('sort', BOOKS).order('created_at', { ascending: false }).limit(40);
+  booksSent = (data || []).map((r) => { let n = 0; try { n = JSON.parse(r.text).b.length; } catch (e) {} return { id: r.id, count: n, created_at: r.created_at, seen_at: r.seen_at }; });
+}
+let holdBooks = false, receiving = false, receiveAgain = false;
+async function receiveBooks() {
+  if (!me || me.role !== 'owner' || holdBooks) return;
+  if (receiving) { receiveAgain = true; return; }
+  receiving = true;
+  const all = [];
+  try {
+    do {
+      receiveAgain = false;
+      const c = await client();
+      const { data } = await c.from('love').select('id,text').eq('kind', 'now').gte('sort', BOOKS).is('seen_at', null).order('created_at', { ascending: true });
+      if (!data || !data.length) continue;
+      const g = await import('./gift-books.js');
+      for (const r of data) {
+        all.push(...await g.receive(r.text)); // sending the same list twice is harmless: books she has are skipped
+        const { error } = await c.from('love').update({ seen_at: new Date().toISOString() }).eq('id', r.id);
+        if (error) throw error;
+      }
+    } while (receiveAgain);
+  } catch (e) { console.warn('books from him', e); }
+  receiving = false;
+  if (all.length) (await import('./gift-books.js')).announce(all);
 }
 
 // love notes arriving on her phone
@@ -283,7 +339,8 @@ function listenOwner() {
   channel = sb.channel('shelfie-owner')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'love' }, (p) => {
       const n = p.new;
-      if (n.kind === 'now' && !(n.sort >= RATE)) { if (document.visibilityState === 'visible') showNow(n); }
+      if (n.kind === 'now' && n.sort >= BOOKS) receiveBooks();
+      else if (n.kind === 'now' && !(n.sort >= RATE)) { if (document.visibilityState === 'visible') showNow(n); }
       else pullLovePool();
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'love' }, () => pullLovePool())
@@ -325,6 +382,7 @@ export async function loadLove() {
     c.from('love').select('id,text,sort').eq('kind', 'pool').order('sort', { ascending: true }),
     c.from('love').select('id,text,created_at,delivered_at,seen_at').eq('kind', 'now').lt('sort', RATE).order('created_at', { ascending: false }).limit(30),
     fetchLoveRate().catch(() => null),
+    loadBooksSent().catch(() => null),
   ]);
   lovePool = pool || []; loveSent = sent || [];
 }

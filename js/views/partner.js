@@ -5,6 +5,7 @@ import { cloud, loadPartner, sendLoveNow } from '../cloud.js';
 import { esc, icon, openSheet, toast, progressRing, timeAgo, fmtDate, stars, plural } from '../ui.js';
 import { haptic, confetti } from '../feel.js';
 import { tintForTitle, fallbackPastel } from '../tint.js';
+import { helpAddSheet, basketCount } from '../gift-books.js';
 import { wirePushToggle, signInSheet } from '../cloud-ui.js';
 
 export const tab = 'partner';
@@ -44,6 +45,8 @@ export function render(ctx) {
       ${sentNew.length ? `<div class="stack" style="gap:6px">${sentNew.map((n) => `<div class="sent-row"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n.text)}</span><span class="st ${n.seen_at ? 'seen' : ''}">${n.seen_at ? 'Seen ✓✓' : 'Sent ✓'}</span></div>`).join('')}</div>` : ''}
       <span class="tiny muted">If she's in Shelfie it appears straight away — otherwise the next time she opens it.</span>
     </section>
+
+    <section class="section"><button class="card row gap pressable" data-act="helpadd" style="width:100%;text-align:left"><span style="font-size:30px">📚</span><span class="grow"><b>Add books for her</b><br><span class="small muted">${basketCount() ? `${plural(basketCount(), 'book')} in your list, ready to send` : 'Scan or search, then send them to her Shelfie'}</span></span><span class="chev-r">${icon.back}</span></button></section>
 
     <section class="section"><div class="section-head"><h2>🎁 Her wishlist</h2>${shared('wishlist') ? `<span class="tiny muted">${plural(p.wishlist.length, 'book')}</span>` : ''}</div>
       ${shared('wishlist') ? (p.wishlist.length ? `<div class="grid">${p.wishlist.map((b, i) => `<button class="gbook pressable" data-act="wish" data-i="${i}">${cover(b, 0).replace('width:0px;', '')}<span class="gt">${esc(b.title)}</span><span class="ga">${esc((b.authors || []).join(', '))}</span></button>`).join('')}</div>` : '<p class="small muted">Her wishlist is empty right now.</p>') : locked('wishlist')}
@@ -139,6 +142,7 @@ export function mount(ctx) {
 }
 
 export const actions = {
+  helpadd: () => { haptic('tap'); helpAddSheet(); },
   signin: () => signInSheet({ intro: 'Use your own email (dziugas.ie@gmail.com). We\'ll send a code.' }),
   reload: async () => { await loadPartner(); toast('Up to date ✨'); import('../app.js').then((m) => m.rerender()); },
   quick: (el, e, ctx) => { const ta = ctx.el.querySelector('[data-love]'); ta.value = QUICK[Number(el.dataset.i)]; ta.focus(); },

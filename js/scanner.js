@@ -55,7 +55,7 @@ export async function openScanner(opts = {}) {
   const el = document.createElement('div');
   el.className = 'scanner';
   const shelfInfo = opts.shelfId ? shelfPath(opts.shelfId) : null;
-  const title = mode === 'shelf' && shelfInfo ? `${shelfInfo.room ? shelfInfo.room.name + ' · ' : ''}${shelfInfo.shelf.name}` : mode === 'photo' ? 'Shelf photo' : 'Scan a book';
+  const title = mode === 'shelf' && shelfInfo ? `${shelfInfo.room ? shelfInfo.room.name + ' · ' : ''}${shelfInfo.shelf.name}` : mode === 'photo' ? 'Shelf photo' : opts.collect ? 'Books for her' : 'Scan a book';
   el.innerHTML = `
     <video muted playsinline autoplay></video>
     <div class="scan-flash"></div>
@@ -76,7 +76,7 @@ export async function openScanner(opts = {}) {
         <div class="scan-feed" aria-live="polite"></div>
         ${mode === 'shelf' || opts.single ? '' : '<div data-series></div>'}
         <div class="scan-actions">
-          ${mode === 'shelf' ? '' : `<button class="btn small ${mode === 'bulk' ? 'on' : ''}" data-bulk>${icon.layers}<span>Non-stop</span></button>`}
+          ${mode === 'shelf' || opts.collect ? '' : `<button class="btn small ${mode === 'bulk' ? 'on' : ''}" data-bulk>${icon.layers}<span>Non-stop</span></button>`}
           <button class="btn small" data-type>${icon.keyboard}<span>Type ISBN</span></button>
           ${mode === 'shelf' ? '' : `<button class="btn small" data-search>${icon.search}<span>Search</span></button>`}
         </div>
@@ -85,7 +85,7 @@ export async function openScanner(opts = {}) {
   document.body.classList.add('scanning');
   requestAnimationFrame(() => el.classList.add('open'));
   const video = el.querySelector('video');
-  const S = active = { orientPerm, el, mode, video, paused: false, stopped: false, lastCode: '', lastAt: 0, added: 0, shelfId: opts.shelfId, onPhoto: opts.onPhoto, onDone: opts.onDone, series: null, work: null };
+  const S = active = { orientPerm, el, mode, video, paused: false, stopped: false, lastCode: '', lastAt: 0, added: 0, shelfId: opts.shelfId, onPhoto: opts.onPhoto, onDone: opts.onDone, collect: opts.collect, series: null, work: null };
 
   const close = () => {
     if (S.stopped) return; S.stopped = true;
@@ -97,7 +97,7 @@ export async function openScanner(opts = {}) {
     setTimeout(() => el.remove(), 360);
     active = null;
     if (S.series) { const ser = S.series; Promise.resolve(S.work).catch(() => {}).then(() => { if (ser.ids.length) finishSeries(ser); }); } // name and order it, even if she just closed the camera
-    else if (S.added && mode !== 'photo') toast(`${S.added} book${S.added > 1 ? 's' : ''} added 📚`);
+    else if (S.added && mode !== 'photo' && !S.collect) toast(`${S.added} book${S.added > 1 ? 's' : ''} added 📚`);
     S.onDone && S.onDone(S.added);
   };
   S.close = close;
@@ -139,7 +139,8 @@ export async function openScanner(opts = {}) {
     else S.paused = false;
   };
   const sb = el.querySelector('[data-search]');
-  if (sb) sb.onclick = () => { S.paused = true; haptic('tap'); searchSheet({ onClose: () => { S.paused = false; }, onAdded: (b) => { S.added++; if (S.series) joinSeries(S, S.series, b, true); }, onOwned: S.series ? (b) => joinSeries(S, S.series, b, false) : null }); };
+  if (sb && S.collect) sb.onclick = () => { S.paused = true; haptic('tap'); S.collect.search({ onClose: () => { S.paused = false; }, done: (d, r) => { S.paused = false; if (d) collected(S, d, r); } }); };
+  else if (sb) sb.onclick = () => { S.paused = true; haptic('tap'); searchSheet({ onClose: () => { S.paused = false; }, onAdded: (b) => { S.added++; if (S.series) joinSeries(S, S.series, b, true); }, onOwned: S.series ? (b) => joinSeries(S, S.series, b, false) : null }); };
 
   // decoding loop
   const frame = el.querySelector('.scan-frame');
@@ -209,6 +210,7 @@ async function handleCode(S, isbn, typed) {
   haptic('success'); sound('scan');
   setTimeout(() => frame && frame.classList.remove('hit'), 700);
 
+  if (S.collect) return collectBook(S, isbn);
   const existing = findByISBN(isbn);
   if (S.series) return scanIntoSeries(S, S.series, isbn, existing);
   const continuous = S.mode === 'bulk' || S.mode === 'shelf';
@@ -250,6 +252,23 @@ async function handleCode(S, isbn, typed) {
   }
   if (!data) return manualBookSheet({ isbn, onClose: (added, owned) => { if (owned) addFlowSheet({ existing: owned, onClose: () => done(false), scanner: S }); else done(added); } });
   addFlowSheet({ data, onClose: (added) => done(added), scanner: S });
+}
+
+// ---------- Dziugas scanning books for her (they go in his list, not in this phone's library) ----------
+async function collectBook(S, isbn) {
+  S.hint('Looking it up…', 'Found a barcode!');
+  let data = null;
+  try { data = await lookupISBN(isbn); } catch (e) { data = { title: 'Book ' + isbn, authors: [] }; } // no signal: her phone looks it up
+  if (S.stopped) return;
+  if (data) { collected(S, Object.assign({}, data, { isbn }), S.collect.put(Object.assign({}, data, { isbn }))); return; }
+  S.paused = true;
+  S.hint('Search for it by its title', 'That one isn\'t in the book lists');
+  S.collect.search({ barcode: isbn, onClose: () => { S.paused = false; S.lastCode = isbn; S.lastAt = Date.now(); }, done: (d, r) => { S.paused = false; if (d) collected(S, d, r); } });
+}
+function collected(S, d, r) {
+  if (r === 'added') { S.added++; feed(S, Object.assign({ id: 'g' + S.added }, d), 'In your list'); }
+  haptic(r === 'added' ? 'success' : 'warn');
+  S.hint(r === 'added' ? `${plural(S.added, 'book')} so far. Next one!` : `“${d.title}”`, r === 'added' ? 'Got it ✨' : r === 'hers' ? 'She already has this one ♥' : 'Already in your list');
 }
 
 // ---------- scanning a series ----------

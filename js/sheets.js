@@ -123,7 +123,7 @@ export function manualBookSheet({ isbn = '', title = '', onClose }) {
 
 // onOwned: what to do if she picks a book she already has (used when scanning a series)
 // barcode: a scanned number the databases don't know, to be remembered on whichever book she picks
-export function searchSheet({ onClose, onAdded, onOwned, barcode, query = '', onManual } = {}) {
+export function searchSheet({ onClose, onPick, onAdded, onOwned, barcode, query = '', onManual } = {}) {
   const s = openSheet(`<h2 class="sheet-title">Find a book</h2>
     <form class="search mt" data-f>${icon.search}<input type="search" name="q" placeholder="${barcode ? 'Title and author' : 'Title, author or ISBN'}" value="${esc(query)}" enterkeyhint="search" autocomplete="off" aria-label="Search for a book"></form>
     <div class="pick-list mt" data-res><p class="muted small center">Search by title and author for the best matches.</p></div>
@@ -171,6 +171,7 @@ export function searchSheet({ onClose, onAdded, onOwned, barcode, query = '', on
     const r = e.target.closest('[data-i]'); if (!r) return;
     haptic('tap');
     const b = results[Number(r.dataset.i)];
+    if (onPick) { s.close(); onPick(b); return; } // he's choosing one for her
     if (barcode) {
       const same = (b.isbn && findByISBN(b.isbn)) || books().find((x) => sameBook(x, b));
       if (same && await confirmSheet({ title: 'Is it the one you already have?', text: `“${same.title}” is ${same.status === 'wishlist' ? 'on your wishlist' : 'already in Shelfie'}.`, yes: 'Yes, that one', no: 'No, another copy' })) {

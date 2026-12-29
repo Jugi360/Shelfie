@@ -266,7 +266,7 @@ async function collectBook(S, isbn) {
   S.collect.search({ barcode: isbn, onClose: () => { S.paused = false; S.lastCode = isbn; S.lastAt = Date.now(); }, done: (d, r) => { S.paused = false; if (d) collected(S, d, r); } });
 }
 function collected(S, d, r) {
-  if (r === 'added') { S.added++; feed(S, Object.assign({ id: 'g' + S.added }, d), 'In your list'); }
+  if (r !== 'listed') { S.added++; feed(S, Object.assign({ id: 'g' + S.added }, d), r === 'hers' ? 'Already hers' : 'In your list'); }
   haptic(r === 'added' ? 'success' : 'warn');
   S.hint(r === 'added' ? `${plural(S.added, 'book')} so far. Next one!` : `“${d.title}”`, r === 'added' ? 'Got it ✨' : r === 'hers' ? 'She already has this one ♥' : 'Already in your list');
 }

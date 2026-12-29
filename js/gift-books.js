@@ -1,7 +1,8 @@
 // Dziugas helps fill her library: he scans or searches on his phone, the books wait in a list, and one tap sends them.
 // Her phone looks each one up and adds it. Her own books are never changed from his phone.
 import { cloud, sendBooks, onCloud } from './cloud.js';
-import { state, addBook, books, findByISBN, rememberBarcode, setStatus, flush } from './store.js';
+import { state, addBook, books, findByISBN, rememberBarcode, setStatus, addCollection, addToCollection, placeBookOnShelf, checkCollectionComplete, flush } from './store.js';
+import { numberFromTitle } from './series.js';
 import { lookupISBN } from './lookup.js';
 import { processCover } from './covers.js';
 import { openSheet, esc, icon, coverHTML, hydratePhotos, toast, plural, promptSheet, timeAgo } from './ui.js';
@@ -14,6 +15,13 @@ const WHERE = [['unsorted', '👆 Let her sort them'], ['unread', '📚 Not read
 
 // ================= his phone =================
 let basket = null, where = 'unsorted', sending = false;
+let to = { coll: null, shelf: null }; // coll: { name, kind }, shelf: [room, bookcase, shelf]
+try { to = Object.assign(to, JSON.parse(localStorage.getItem('shelfie-basket-to') || '{}')); } catch (e) {}
+function setTo(p) { Object.assign(to, p); try { localStorage.setItem('shelfie-basket-to', JSON.stringify(to)); } catch (e) {} }
+const herColls = () => ((cloud.partner || {}).collections || []).filter((c) => c.name !== '__figs__');
+const herShelves = () => ((cloud.partner || {}).shelves || []).flatMap((r) => (r.cases || []).flatMap((c) => (c.shelves || []).map((s) => ({ path: [r.name, c.name, s.name], n: s.books.length }))));
+// Books she already has only travel when there's a series or shelf to put them in.
+const ready = () => load().filter((b) => !b.hers || to.coll || to.shelf);
 function load() { if (!basket) { try { basket = JSON.parse(localStorage.getItem('shelfie-basket') || '[]'); } catch (e) { basket = []; } } return basket; }
 function save() { try { localStorage.setItem('shelfie-basket', JSON.stringify(basket)); } catch (e) {} }
 export const basketCount = () => load().length;
@@ -23,10 +31,10 @@ function put(d, barcode) {
   const codes = [d.isbn, barcode].filter(Boolean), by = (d.authors || [])[0] || '';
   const hit = (x) => (x.isbn && codes.includes(x.isbn)) || (x.barcode && codes.includes(x.barcode)) || (!x.isbn || !d.isbn ? same(x.title, (x.authors || [])[0], d.title, by) : false);
   if (load().some(hit)) return 'listed';
-  if (((cloud.partner || {}).books || []).some(hit)) return 'hers';
-  basket.unshift({ key: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), isbn: d.isbn || barcode || '', barcode: barcode && d.isbn && barcode !== d.isbn ? barcode : '', title: d.title, authors: d.authors || [], coverUrl: d.coverUrl || '' });
+  const hers = ((cloud.partner || {}).books || []).some(hit);
+  basket.unshift({ hers, key: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), isbn: d.isbn || barcode || '', barcode: barcode && d.isbn && barcode !== d.isbn ? barcode : '', title: d.title, authors: d.authors || [], coverUrl: d.coverUrl || '' });
   save();
-  return 'added';
+  return hers ? 'hers' : 'added';
 }
 const SAY = { added: 'Got it ✨', listed: 'Already in your list', hers: 'She already has this one ♥' };
 
@@ -46,20 +54,50 @@ async function scan() {
   openScanner({ mode: 'bulk', single: true, collect: { put, search }, onDone: () => helpAddSheet() });
 }
 
+function pickColl(done) {
+  const list = herColls(), k = (c) => (c.kind === 'series' ? 'series' : 'collection');
+  const s = openSheet(`<h2 class="sheet-title">Which series or collection?</h2><p class="muted small">They go in the order you scanned them.</p>
+    <div class="row gap mt"><button class="btn ghost grow" data-new="series">${icon.plus}<span>New series</span></button><button class="btn ghost grow" data-new="set">${icon.plus}<span>New collection</span></button></div>
+    <div class="list mt">${list.map((c, i) => `<button class="pick-row" data-i="${i}" style="padding:14px"><b class="small grow">${esc(c.name)}</b><span class="small muted">${k(c)} · ${c.owned != null ? c.owned : (c.items || []).length} of ${c.total}</span></button>`).join('')}</div>
+    <button class="link mt" data-none>None</button>`, { label: 'Series or collection' });
+  s.body.addEventListener('click', async (e) => {
+    const n = e.target.closest('[data-new]'), i = e.target.closest('[data-i]');
+    if (n) { const v = await promptSheet({ title: n.dataset.new === 'series' ? 'New series' : 'New collection', label: 'What\'s it called?', yes: 'Use this' }); if (!v) return; setTo({ coll: { name: v.trim().slice(0, 60), kind: n.dataset.new } }); }
+    else if (i) { const c = list[Number(i.dataset.i)]; setTo({ coll: { name: c.name, kind: c.kind } }); }
+    else if (e.target.closest('[data-none]')) setTo({ coll: null });
+    else return;
+    haptic('select'); s.close(); done();
+  });
+}
+function pickShelf(done) {
+  const list = herShelves();
+  const s = openSheet(`<h2 class="sheet-title">Which shelf?</h2><p class="muted small">${list.length ? 'Scan them left to right and they stand in that order.' : `There are no shelves to choose from. ${esc(cloud.partnerName('owner'))} can make them in Library → Places.`}</p>
+    <div class="list mt">${list.map((x, i) => `<button class="pick-row" data-i="${i}" style="padding:14px"><span class="grow"><b class="small">${esc(x.path[2])}</b><br><span class="tiny muted">${esc(x.path.slice(0, 2).join(' · '))}</span></span><span class="small muted">${plural(x.n, 'book')}</span></button>`).join('')}</div>
+    <button class="link mt" data-none>No shelf</button>`, { label: 'Shelf' });
+  s.body.addEventListener('click', (e) => {
+    const i = e.target.closest('[data-i]');
+    if (i) setTo({ shelf: list[Number(i.dataset.i)].path }); else if (e.target.closest('[data-none]')) setTo({ shelf: null }); else return;
+    haptic('select'); s.close(); done();
+  });
+}
+
 export function helpAddSheet() {
   const her = cloud.partnerName('owner');
   const s = openSheet('', { label: 'Add books for her', tall: true, onClose: () => off() });
   const draw = () => {
-    const list = load(), sent = cloud.booksSent[0], way = cloud.booksSent.filter((r) => !r.seen_at).reduce((n, r) => n + r.count, 0);
+    const list = load(), go = ready().length, sent = cloud.booksSent[0], way = cloud.booksSent.filter((r) => !r.seen_at).reduce((n, r) => n + r.count, 0);
     s.body.innerHTML = `<h2 class="sheet-title">Add books for ${esc(her)} 📚</h2>
       <p class="muted small">Scan the barcodes or search. When your list is ready, send it to her Shelfie.</p>
       <div class="row gap mt"><button class="btn grow" data-a="scan">${icon.scan}<span>Scan</span></button><button class="btn ghost grow" data-a="search">${icon.search}<span>Search</span></button></div>
+      <div class="menu-list mt">
+        <button class="menu-item" data-a="coll"><span class="mi">${icon.layers}</span><span>Series or collection</span><span class="mr">${to.coll ? esc(to.coll.name) : 'None'}</span></button>
+        <button class="menu-item" data-a="shelf"><span class="mi">${icon.pin}</span><span>Shelf</span><span class="mr">${to.shelf ? esc(to.shelf[2]) : 'None'}</span></button></div>
       ${list.length ? `<p class="field mt"><span>${plural(list.length, 'book')} in your list</span></p>
-        <div class="list mt-s">${list.map((b) => `<div class="qrow">${coverHTML(Object.assign({ id: b.key }, b))}<span class="grow"><b class="small">${esc(b.title)}</b><br><span class="tiny muted">${esc((b.authors || []).join(', '))}</span></span><button class="icon-btn clear" data-rm="${esc(b.key)}" aria-label="Take ${esc(b.title)} out">${icon.close}</button></div>`).join('')}</div>
+        <div class="list mt-s">${list.map((b) => `<div class="qrow">${coverHTML(Object.assign({ id: b.key }, b))}<span class="grow"><b class="small">${esc(b.title)}</b><br><span class="tiny muted">${b.hers ? (to.coll || to.shelf ? '♥ Already hers, just puts it in place' : '♥ Already hers, so it\'s skipped') : esc((b.authors || []).join(', '))}</span></span><button class="icon-btn clear" data-rm="${esc(b.key)}" aria-label="Take ${esc(b.title)} out">${icon.close}</button></div>`).join('')}</div>
         <p class="field mt"><span>Where should they go?</span></p>
         <div class="chips wrap mt-s" role="radiogroup">${WHERE.map(([k, l]) => `<button class="chip white ${where === k ? 'on' : ''}" data-w="${k}" role="radio" aria-checked="${where === k}">${l}</button>`).join('')}</div>
         <p class="tiny muted mt-s">${where === 'unsorted' ? 'She swipes each one: read it, or not yet.' : where === 'read' ? 'They get a tick, but don\'t count towards her year.' : 'They go straight on her shelf.'}</p>
-        <button class="btn block mt" data-a="send" ${sending ? 'disabled' : ''}>${icon.heartFill}<span>${sending ? 'Sending…' : `Send ${plural(list.length, 'book')} to ${esc(her)}`}</span></button>` : '<p class="muted small center" style="padding:22px 0">Your list is empty. Scan the first book!</p>'}
+        <button class="btn block mt" data-a="send" ${sending || !go ? 'disabled' : ''}>${icon.heartFill}<span>${sending ? 'Sending…' : `Send ${plural(go, 'book')} to ${esc(her)}`}</span></button>` : '<p class="muted small center" style="padding:22px 0">Your list is empty. Scan the first book!</p>'}
       ${way ? `<p class="tiny muted center mt">⏳ ${plural(way, 'book')} on the way. They're added when she opens Shelfie.</p>` : sent ? `<p class="tiny muted center mt">✓ Last ones added to her Shelfie ${timeAgo(new Date(sent.seen_at).getTime())}</p>` : ''}`;
     hydratePhotos(s.body);
   };
@@ -72,12 +110,15 @@ export function helpAddSheet() {
     if (!a) return;
     haptic('tap');
     if (a.dataset.a === 'scan') { s.close(); scan(); }
+    if (a.dataset.a === 'coll') pickColl(draw);
+    if (a.dataset.a === 'shelf') pickShelf(draw);
     if (a.dataset.a === 'search') search({ done: (d, r) => { if (d) { toast(SAY[r]); draw(); } } });
     if (a.dataset.a === 'send' && !sending) {
       sending = true; draw();
-      const n = load().length;
+      const list = ready(), n = list.length;
       try {
-        await sendBooks(load().slice().reverse(), where, (gone) => { basket = load().filter((b) => !gone.includes(b)); save(); });
+        await sendBooks(list.slice().reverse(), { where, coll: to.coll, shelf: to.shelf }, (gone) => { basket = load().filter((b) => !gone.includes(b)); save(); });
+        basket = []; save(); setTo({ coll: null, shelf: null }); // what's left were books she has already
         haptic('success'); sound('done'); confetti(0.7); toast(`${plural(n, 'book')} sent to ${her} 💕`);
       } catch (err) { haptic('warn'); toast(err.message); }
       sending = false; draw();
@@ -87,23 +128,37 @@ export function helpAddSheet() {
 
 // ================= her phone =================
 const str = (x, n) => (typeof x === 'string' ? x.trim().slice(0, n) : '');
-// One message from him: { s: where, b: [[isbn, title, author, barcode], …] }. Returns the books that were new.
+// One message from him: { s: where, c: [series name, kind], p: [room, bookcase, shelf], b: [[isbn, title, author, barcode], …] }.
+// Returns the books that were new to her shelves.
 export async function receive(text) {
   let m; try { m = JSON.parse(text); } catch (e) { return []; }
   const status = WHERE.some((w) => w[0] === m.s) ? m.s : 'unsorted';
   const out = [];
+  const cname = Array.isArray(m.c) ? str(m.c[0], 80) : '', p = Array.isArray(m.p) ? m.p.map((x) => str(x, 80)) : null;
+  const eq = (a, b) => String(a || '').trim().toLowerCase().slice(0, 40) === String(b || '').trim().toLowerCase().slice(0, 40);
+  const shelf = p && Object.values(state.shelves).find((s) => { const c = state.cases[s.caseId], r = c && state.rooms[c.roomId]; return r && eq(s.name, p[2]) && eq(c.name, p[1]) && eq(r.name, p[0]); });
+  const place = (b, hisTitle) => {
+    if (cname && !(b.collectionId && state.collections[b.collectionId])) { // a book she already put in a series stays there
+      let c = Object.values(state.collections).find((x) => eq(x.name, cname));
+      if (!c) c = addCollection({ name: cname, kind: m.c[1] === 'series' ? 'series' : 'set', total: 1 });
+      addToCollection(b.id, c.id, c.kind === 'series' ? numberFromTitle(b) || numberFromTitle({ title: hisTitle }) : null);
+      checkCollectionComplete(b.id);
+    }
+    if (shelf && b.shelfId !== shelf.id) placeBookOnShelf(b.id, shelf.id);
+  };
   for (const row of Array.isArray(m.b) ? m.b : []) {
     if (!Array.isArray(row)) continue;
     const isbn = /^97[89]\d{10}$/.test(row[0]) ? row[0] : '', title = str(row[1], 200), author = str(row[2], 100), bar = /^97[89]\d{10}$/.test(row[3]) ? row[3] : '';
     if (!isbn && !title) continue;
     const mine = () => (isbn && findByISBN(isbn)) || (bar && findByISBN(bar)) || books().find((b) => (!isbn || !b.isbn) && same(b.title, (b.authors || [])[0], title, author));
-    const gotIt = (b) => { if (bar) rememberBarcode(b.id, bar); if (b.status === 'wishlist') { setStatus(b.id, status); out.push(b); } }; // it was on her wishlist, and now it's here
+    const gotIt = (b) => { if (bar) rememberBarcode(b.id, bar); if (b.status === 'wishlist') { setStatus(b.id, status); out.push(b); } place(b, title); }; // it was on her wishlist, and now it's here
     if (mine()) { gotIt(mine()); continue; }
     let data = null, offline = false;
     if (isbn) { try { data = await lookupISBN(isbn); } catch (e) { offline = true; } }
     if (mine()) { gotIt(mine()); continue; } // she added it herself in the meantime
     const b = addBook(Object.assign({ title: title || 'Book ' + isbn, authors: author ? [author] : [], pendingLookup: offline }, data || {}, { isbn, status, readCount: status === 'read' ? 1 : 0, addedBy: 'him' }, bar ? { barcodes: [bar] } : {}));
     processCover(b.id);
+    place(b, title);
     out.push(b);
   }
   await flush();

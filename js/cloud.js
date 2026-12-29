@@ -252,14 +252,15 @@ export async function setLoveRate(n) {
 // Books he adds for her: rows with sort = 9000 that are already "delivered" (so they never pop up as a note) and get
 // their seen_at once her phone has put them on her shelves. No database changes needed.
 const BOOKS = 9000;
-export async function sendBooks(list, where, onSent) {
+export async function sendBooks(list, { where = 'unsorted', coll = null, shelf = null } = {}, onSent) {
   const c = await client();
   const rows = [];
   let cur = [], from = [];
-  const pack = (b) => JSON.stringify({ s: where, b });
+  const pack = (b) => JSON.stringify(Object.assign({ s: where }, coll ? { c: [coll.name.slice(0, 60), coll.kind === 'series' ? 'series' : 'set'] } : {}, shelf ? { p: shelf.map((x) => String(x).slice(0, 40)) } : {}, { b }));
   const push = () => { if (cur.length) rows.push({ text: pack(cur), books: from }); cur = []; from = []; };
   for (const b of list) { // a message holds 500 characters, so a long list travels in a few of them
     const one = [b.isbn || '', String(b.title || '').slice(0, 90), String((b.authors || [])[0] || '').slice(0, 40), b.barcode || ''];
+    while (pack([one]).length > 490 && one[1].length > 20) one[1] = one[1].slice(0, -10);
     if (cur.length && pack(cur.concat([one])).length > 490) push();
     cur.push(one); from.push(b);
   }

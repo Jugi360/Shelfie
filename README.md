@@ -51,6 +51,8 @@ It's a **web app (PWA)**. It installs onto an iPhone's Home Screen and runs like
 
 **1.9.6:** Dziugas can add books for her. On his phone: **Add books for her** → Scan or Search → Send. Her phone looks them up and adds them when she opens Shelfie (by default into "to sort", so she swipes read / not yet). He can pick one of her series or collections (or name a new one) and one of her shelves: books go in scan order. Books she already has aren't added twice, they're only put in the series or on the shelf. They travel as `love` rows with `sort = 9000`, so there is no database change; at most about 250 books an hour.
 
+**1.9.7:** his list says when she already has the books and why Send needs a series or shelf, the choices sit above the list, and the list can be put in order (hold and drag, A to Z, or flip).
+
 ## New in 1.8 ✨
 
 - **Instant pictures:** every LPS and Sonny Angel picture now ships inside Shelfie (about 11 MB) and is saved on the phone the first time she opens the app on Wi-Fi. After that nothing waits on the internet. You → *LPS & Sonny Angel pictures* shows the progress (or saves them right away).

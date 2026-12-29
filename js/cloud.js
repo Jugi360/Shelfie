@@ -266,7 +266,8 @@ export async function sendBooks(list, { where = 'unsorted', coll = null, shelf =
   }
   push();
   for (const r of rows) {
-    const { error } = await c.from('love').insert({ kind: 'now', text: r.text, sort: BOOKS, delivered_at: new Date().toISOString() });
+    const slow = new Promise((res) => setTimeout(() => res({ error: { message: 'Failed to fetch' } }), 20000)); // never leave the button stuck on "Sending…"
+    const { error } = await Promise.race([c.from('love').insert({ kind: 'now', text: r.text, sort: BOOKS, delivered_at: new Date().toISOString() }), slow]);
     if (error) { await loadBooksSent().catch(() => {}); emit(); throw /notes an hour/i.test(error.message || '') ? new Error('That\'s a lot of books! The rest are still in your list. Send them in an hour.') : friendly(error); }
     onSent && onSent(r.books);
   }

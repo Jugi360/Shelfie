@@ -5,7 +5,7 @@ import { state, addBook, books, findByISBN, rememberBarcode, setStatus, addColle
 import { numberFromTitle } from './series.js';
 import { lookupISBN } from './lookup.js';
 import { processCover } from './covers.js';
-import { openSheet, esc, icon, coverHTML, hydratePhotos, toast, plural, promptSheet, timeAgo } from './ui.js';
+import { openSheet, esc, icon, coverHTML, hydratePhotos, toast, plural, promptSheet, timeAgo, makeSortable } from './ui.js';
 import { haptic, sound, confetti } from './feel.js';
 
 const flat = (t) => String(t || '').toLowerCase().replace(/^(the|a|an) /, '').replace(/[^\p{L}\p{N}]/gu, '');
@@ -27,11 +27,14 @@ function save() { try { localStorage.setItem('shelfie-basket', JSON.stringify(ba
 export const basketCount = () => load().length;
 
 // 'added', 'listed' (already in this list) or 'hers' (already on her shelves)
-function put(d, barcode) {
+const match = (d, barcode) => {
   const codes = [d.isbn, barcode].filter(Boolean), by = (d.authors || [])[0] || '';
-  const hit = (x) => (x.isbn && codes.includes(x.isbn)) || (x.barcode && codes.includes(x.barcode)) || (!x.isbn || !d.isbn ? same(x.title, (x.authors || [])[0], d.title, by) : false);
-  if (load().some(hit)) return 'listed';
-  const hers = ((cloud.partner || {}).books || []).some(hit);
+  return (x) => (x.isbn && codes.includes(x.isbn)) || (x.barcode && codes.includes(x.barcode)) || (!x.isbn || !d.isbn ? same(x.title, (x.authors || [])[0], d.title, by) : false);
+};
+const herCopy = (d, barcode) => ((cloud.partner || {}).books || []).find(match(d, barcode));
+function put(d, barcode) {
+  if (load().some(match(d, barcode))) return 'listed';
+  const hers = !!herCopy(d, barcode);
   basket.unshift({ hers, key: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), isbn: d.isbn || barcode || '', barcode: barcode && d.isbn && barcode !== d.isbn ? barcode : '', title: d.title, authors: d.authors || [], coverUrl: d.coverUrl || '' });
   save();
   return hers ? 'hers' : 'added';
@@ -84,43 +87,64 @@ function pickShelf(done) {
 export function helpAddSheet() {
   const her = cloud.partnerName('owner');
   const s = openSheet('', { label: 'Add books for her', tall: true, onClose: () => off() });
+  let dragging = false;
   const draw = () => {
-    const list = load(), go = ready().length, sent = cloud.booksSent[0], way = cloud.booksSent.filter((r) => !r.seen_at).reduce((n, r) => n + r.count, 0);
+    if (dragging) return;
+    // kept newest first, shown in the order he scanned them (the order they get in a collection and on a shelf)
+    const list = load().slice().reverse(), mine = (cloud.partner || {}).books;
+    const copies = new Map(list.map((b) => [b, herCopy(b, b.barcode)]));
+    if (mine) list.forEach((b) => { b.hers = !!copies.get(b); });
+    const go = ready().length, owned = list.filter((b) => b.hers).length, fresh = list.length - owned;
+    const sent = cloud.booksSent[0], way = cloud.booksSent.filter((r) => !r.seen_at).reduce((n, r) => n + r.count, 0);
+    const note = (b) => { const c = (copies.get(b) || {}).collection; return b.hers ? `♥ Already hers${c ? ` · ${esc(c.name)}${c.no ? ' No. ' + c.no : ''}` : ''}` : esc((b.authors || []).join(', ')); };
     s.body.innerHTML = `<h2 class="sheet-title">Add books for ${esc(her)} 📚</h2>
       <p class="muted small">Scan the barcodes or search. When your list is ready, send it to her Shelfie.</p>
-      <div class="row gap mt"><button class="btn grow" data-a="scan">${icon.scan}<span>Scan</span></button><button class="btn ghost grow" data-a="search">${icon.search}<span>Search</span></button></div>
+      <div class="row gap mt"><button class="btn ${list.length ? 'ghost ' : ''}grow" data-a="scan">${icon.scan}<span>Scan${list.length ? ' more' : ''}</span></button><button class="btn ghost grow" data-a="search">${icon.search}<span>Search</span></button></div>
       <div class="menu-list mt">
-        <button class="menu-item" data-a="coll"><span class="mi">${icon.layers}</span><span>Series or collection</span><span class="mr">${to.coll ? esc(to.coll.name) : 'None'}</span></button>
-        <button class="menu-item" data-a="shelf"><span class="mi">${icon.pin}</span><span>Shelf</span><span class="mr">${to.shelf ? esc(to.shelf[2]) : 'None'}</span></button></div>
-      ${list.length ? `<p class="field mt"><span>${plural(list.length, 'book')} in your list</span></p>
-        <div class="list mt-s">${list.map((b) => `<div class="qrow">${coverHTML(Object.assign({ id: b.key }, b))}<span class="grow"><b class="small">${esc(b.title)}</b><br><span class="tiny muted">${b.hers ? (to.coll || to.shelf ? '♥ Already hers, just puts it in place' : '♥ Already hers, so it\'s skipped') : esc((b.authors || []).join(', '))}</span></span><button class="icon-btn clear" data-rm="${esc(b.key)}" aria-label="Take ${esc(b.title)} out">${icon.close}</button></div>`).join('')}</div>
-        <p class="field mt"><span>Where should they go?</span></p>
+        <button class="menu-item" data-a="coll"><span class="mi">${icon.layers}</span><span>Series or collection</span><span class="mr">${to.coll ? esc(to.coll.name) : 'Choose'}</span></button>
+        <button class="menu-item" data-a="shelf"><span class="mi">${icon.pin}</span><span>Shelf</span><span class="mr">${to.shelf ? esc(to.shelf[2]) : 'Choose'}</span></button></div>
+      ${list.length ? `${fresh ? `<p class="field mt"><span>${owned ? `The ${plural(fresh, 'new one')} go to…` : 'Where should they go?'}</span></p>
         <div class="chips wrap mt-s" role="radiogroup">${WHERE.map(([k, l]) => `<button class="chip white ${where === k ? 'on' : ''}" data-w="${k}" role="radio" aria-checked="${where === k}">${l}</button>`).join('')}</div>
-        <p class="tiny muted mt-s">${where === 'unsorted' ? 'She swipes each one: read it, or not yet.' : where === 'read' ? 'They get a tick, but don\'t count towards her year.' : 'They go straight on her shelf.'}</p>
-        <button class="btn block mt" data-a="send" ${sending || !go ? 'disabled' : ''}>${icon.heartFill}<span>${sending ? 'Sending…' : `Send ${plural(go, 'book')} to ${esc(her)}`}</span></button>` : '<p class="muted small center" style="padding:22px 0">Your list is empty. Scan the first book!</p>'}
+        <p class="tiny muted mt-s">${where === 'unsorted' ? 'She swipes each one: read it, or not yet.' : where === 'read' ? 'They get a tick, but don\'t count towards her year.' : 'They go straight on her shelf.'}</p>` : ''}
+        ${owned ? `<div class="card mt small" data-owned>♥ ${owned === list.length ? (owned === 1 ? 'She already has this one' : `She already has all ${owned}`) : `She already has ${owned} of these`}, so ${owned === 1 ? 'it isn\'t' : 'they aren\'t'} added twice. ${to.coll || to.shelf ? 'Sending puts them in the place you picked.' : 'Choose a series, collection or shelf above to put them in place.'}</div>` : ''}
+        <button class="btn block mt" data-a="send" ${sending ? 'disabled' : ''}>${go ? icon.heartFill : icon.layers}<span>${sending ? 'Sending…' : go ? `Send ${plural(go, 'book')} to ${esc(her)}` : 'Choose where they go'}</span></button>
+        <div class="row between mt"><b class="small">${plural(list.length, 'book')} in your list</b><span class="row gap"><button class="link" data-a="az">A to Z</button><button class="link" data-a="flip">Flip order</button></span></div>
+        <p class="tiny muted">Hold and drag a book to move it. They go in this order.</p>
+        <div class="list mt-s" data-order>${list.map((b, i) => `<div class="qrow" data-sort-id="${esc(b.key)}"><span class="tiny" style="font-weight:700;min-width:20px;color:var(--accent)">${i + 1}</span>${coverHTML(Object.assign({ id: b.key }, b))}<span class="grow"><b class="small">${esc(b.title)}</b><br><span class="tiny muted">${note(b)}</span></span><button class="icon-btn clear" data-rm="${esc(b.key)}" aria-label="Take ${esc(b.title)} out">${icon.close}</button></div>`).join('')}</div>` : '<p class="muted small center" style="padding:22px 0">Your list is empty. Scan the first book!</p>'}
       ${way ? `<p class="tiny muted center mt">⏳ ${plural(way, 'book')} on the way. They're added when she opens Shelfie.</p>` : sent ? `<p class="tiny muted center mt">✓ Last ones added to her Shelfie ${timeAgo(new Date(sent.seen_at).getTime())}</p>` : ''}`;
     hydratePhotos(s.body);
+    const l = s.body.querySelector('[data-order]');
+    if (l) {
+      makeSortable(l, { onDone: (keys) => { dragging = false; const by = new Map(load().map((b) => [b.key, b])); basket = keys.map((k) => by.get(k)).filter(Boolean).reverse(); save(); draw(); } });
+      l.addEventListener('pointerdown', () => { dragging = true; }); // her side changing mustn't redraw the list under his finger
+      for (const ev of ['pointerup', 'pointercancel']) l.addEventListener(ev, () => { dragging = false; });
+    }
   };
-  const off = onCloud(() => { if (!sending) draw(); });
+  let later = 0;
+  const off = onCloud(() => { clearTimeout(later); later = setTimeout(() => { if (!sending && !s.closed) draw(); }, 300); });
   draw();
   s.body.addEventListener('click', async (e) => {
     const rm = e.target.closest('[data-rm]'), w = e.target.closest('[data-w]'), a = e.target.closest('[data-a]');
     if (rm) { basket = load().filter((b) => b.key !== rm.dataset.rm); save(); haptic('tap'); draw(); }
     if (w) { where = w.dataset.w; haptic('select'); draw(); }
     if (!a) return;
+    const act = a.dataset.a;
     haptic('tap');
-    if (a.dataset.a === 'scan') { s.close(); scan(); }
-    if (a.dataset.a === 'coll') pickColl(draw);
-    if (a.dataset.a === 'shelf') pickShelf(draw);
-    if (a.dataset.a === 'search') search({ done: (d, r) => { if (d) { toast(SAY[r]); draw(); } } });
-    if (a.dataset.a === 'send' && !sending) {
+    if (act === 'scan') { s.close(); scan(); }
+    if (act === 'coll') pickColl(draw);
+    if (act === 'shelf') pickShelf(draw);
+    if (act === 'search') search({ done: (d, r) => { if (d) { toast(SAY[r]); draw(); } } });
+    if (act === 'az') { load().sort((x, y) => String(y.title).localeCompare(String(x.title), undefined, { numeric: true })); save(); draw(); }
+    if (act === 'flip') { load().reverse(); save(); draw(); }
+    if (act === 'send' && !sending) {
+      const list = ready().slice().reverse(), n = list.length;
+      if (!n) { pickColl(draw); return; }
       sending = true; draw();
-      const list = ready(), n = list.length;
       try {
-        await sendBooks(list.slice().reverse(), { where, coll: to.coll, shelf: to.shelf }, (gone) => { basket = load().filter((b) => !gone.includes(b)); save(); });
+        await sendBooks(list, { where, coll: to.coll, shelf: to.shelf }, (gone) => { basket = load().filter((b) => !gone.includes(b)); save(); });
         basket = []; save(); setTo({ coll: null, shelf: null }); // what's left were books she has already
         haptic('success'); sound('done'); confetti(0.7); toast(`${plural(n, 'book')} sent to ${her} 💕`);
-      } catch (err) { haptic('warn'); toast(err.message); }
+      } catch (err) { haptic('warn'); toast(err.message, { ms: 6000 }); }
       sending = false; draw();
     }
   });

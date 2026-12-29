@@ -2,7 +2,7 @@
 import {
   state, addBook, updateBook, setStatus, setPage, toggleTag, deleteBook, book as getBook, books, authorsOf, TAGS, STATUSES,
   addNote, updateNote, deleteNote, addCollection, collectionBooks, collectionProgress, checkCollectionComplete, placeBookOnShelf,
-  addRoom, addCase, addShelf, readingNow, upNext, reorder, rewardReady, claimReward, rememberBarcode, findByISBN, kindWord, forgetFinish, savePhoto, COLLECTION_COLORS, finishBook, logPages, commit,
+  addRoom, addCase, addShelf, readingNow, upNext, reorder, rewardReady, claimReward, rememberBarcode, findByISBN, kindWord, forgetFinish, countAsFinished, savePhoto, COLLECTION_COLORS, finishBook, logPages, commit,
 } from './store.js';
 import { openSheet, esc, icon, coverHTML, hydratePhotos, toast, stars, makeSortable, promptSheet, confirmSheet, pickPhoto, shrinkImage, $, $$ } from './ui.js';
 import { haptic, sound, confetti, showLove } from './feel.js';
@@ -255,6 +255,9 @@ export function updatePageSheet(id) {
 export function finishFlow(id) {
   const b = getBook(id); if (!b) return;
   if (!finishBook(id).finished) return; // already finished (e.g. a double tap)
+  celebrate(id);
+}
+function celebrate(id) {
   const completed = checkCollectionComplete(id);
   haptic('success'); sound('done');
   confetti(1.4);
@@ -343,6 +346,12 @@ export function statusSheet(id) {
       }
       const r2 = setStatus(id, st);
       undo = undo || r2.undo;
+      if (st === 'read' && b.status === 'read') { // an old book, unless she says otherwise
+        const done = checkCollectionComplete(id);
+        if (done) confetti(1);
+        toast('Marked as read ✓', { action: 'I just finished it', onAction: () => { if (countAsFinished(id)) celebrate(id); }, ms: 6000 });
+        return;
+      }
       toast(st === 'reading' ? 'Moved to Reading now 📖' : `Moved to ${STATUS_CHOICES.find((x) => x[0] === st)[1]}`, undo ? { action: 'Undo', onAction: undo, ms: 5000 } : {});
       return;
     }

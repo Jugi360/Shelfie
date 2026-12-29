@@ -35,7 +35,7 @@ export const HELP = [
     steps: ['On Home, find the book under “Reading now” and tap its page button.', 'Use +10, +1 or the slider, or type the page number.', 'Tap Save — Shelfie keeps track of how much you read each day.'] },
   { id: 'finish', group: 'reading', emoji: '🎉', title: 'Finish a book and rate it', go: '/home',
     words: 'finished done read complete rating stars review confetti',
-    steps: ['Open the page update for the book and tap “🎉 Finished it!”.', 'Enjoy the confetti, then tap the stars to rate it.', 'Add a few words of review if you like and save.'] },
+    steps: ['Open the page update for the book and tap “🎉 Finished it!”.', 'Enjoy the confetti, then tap the stars to rate it.', 'Read it ages ago? Choose “Read it” instead: it gets its tick, but doesn\'t count towards this year.'] },
   { id: 'upnext', group: 'reading', emoji: '⏭️', title: 'Plan what to read next', go: '/home',
     words: 'up next queue order tbr to be read pick my next book random',
     steps: ['On a book\'s page, tap “Want to read” to add it to “Up next” on Home.', 'Tap “Edit order” to drag them into the order you want.', 'Can\'t decide? Tap “Pick my next book”.'] },

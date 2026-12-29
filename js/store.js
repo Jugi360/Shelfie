@@ -79,11 +79,12 @@ export async function load() {
   } catch (e) { console.warn('load failed', e); }
   seriesFirst();
   tidyUnread();
+  tidyTicked();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   return state;
 }
 
-export function replaceState(next) { state = Object.assign(blank(), next); state.settings = Object.assign(blank().settings, next.settings || {}); seriesFirst(); tidyUnread(); commit(); }
+export function replaceState(next) { state = Object.assign(blank(), next); state.settings = Object.assign(blank().settings, next.settings || {}); seriesFirst(); tidyUnread(); tidyTicked(); commit(); }
 
 // Once: "set" used to be the default, so her series were saved as sets. Everything becomes a series,
 // except a real collection like the Penguin Little Black Classics (or one with numbered look-alike covers).
@@ -167,6 +168,36 @@ export function forgetFinish(id) {
 // Older versions left the tick on books that were changed back to "Not read yet".
 function tidyUnread() { for (const b of Object.values(state.books)) if (b.status === 'unread') forgetFinish(b.id); }
 
+// Once: ticking an old book "Read it" used to count as finishing it that day. Those books (never started, no pages
+// logged, no date picked by hand) stay read, but lose the date and their place in the year and the gift-book count.
+function tidyTicked() {
+  const s = state.settings; if (s.tickedFix) return;
+  s.tickedFix = true;
+  const logged = new Set(state.log.map((e) => e.bookId));
+  const byHand = (t) => { const d = new Date(t); return d.getHours() === 12 && !d.getMinutes() && !d.getSeconds() && !d.getMilliseconds(); };
+  for (const b of Object.values(state.books)) {
+    const dates = b.finishDates || [];
+    if (b.status !== 'read' || b.startedAt || !dates.length || logged.has(b.id) || dates.some(byHand)) continue;
+    b.tickedOn = dates;
+    Object.assign(b, { finishDates: [], finishedAt: null, finishFrom: null, readCount: Math.max(1, b.readCount || 0) });
+    s.rewardProgress = Math.max(0, (s.rewardProgress || 0) - dates.length);
+  }
+}
+
+// She ticked it "Read it", and she really did finish it just now: count it.
+export function countAsFinished(id) {
+  const b = state.books[id]; if (!b || b.status !== 'read') return false;
+  const now = Date.now();
+  b.finishDates = (b.finishDates || []).concat(now);
+  b.finishedAt = now;
+  b.finishFrom = b.page || 0;
+  b.readCount = Math.max(b.readCount || 0, b.finishDates.length, 1);
+  if (b.pages) b.page = b.pages;
+  bumpReward();
+  commit();
+  return true;
+}
+
 // Change when a book was finished. was = the old date (or null to add one), t = the new one (null takes that one away).
 export function setFinishDate(id, was, t) {
   const b = state.books[id]; if (!b) return;
@@ -190,7 +221,7 @@ export function addBook(data) {
     shelfId: null, placeX: null, addedAt: Date.now(), startedAt: null, finishedAt: null, lastReadAt: null, finishDates: [],
   }, data, { id });
   state.books[id] = b;
-  if (b.status === 'reading') b.order = readingNow().length;
+  if (b.status === 'reading') { b.order = readingNow().length; b.startedAt = b.startedAt || Date.now(); }
   if (b.status === 'want') b.queue = upNext().length;
   commit();
   return b;
@@ -225,18 +256,18 @@ export function setStatus(id, status) {
   }
   if (status === 'want') { b.queue = upNext().filter((x) => x.id !== id).length; }
   if (status === 'read') {
-    finished = prev === 'reading' || prev === 'want' || prev === 'unread' || prev === 'unsorted';
-    if (prev === 'reading' || prev === 'want' || prev === 'unread') {
+    // Only a book she was reading counts as finished today. Ticking off one she read long ago just marks it read.
+    if (prev === 'reading') {
+      finished = true;
       const now = Date.now();
       b.finishedAt = now;
       b.finishDates = (b.finishDates || []).concat(now);
       b.finishFrom = b.page || 0;
       b.readCount = (b.readCount || 0) + 1;
-      if (b.pages && b.page < b.pages && prev === 'reading') logPages(id, b.pages - b.page, now);
+      if (b.pages && b.page < b.pages) logPages(id, b.pages - b.page, now);
       if (b.pages) b.page = b.pages;
       bumpReward();
     } else {
-      finished = false; // sorting old books as already read doesn't throw confetti
       b.readCount = Math.max(1, b.readCount || 0);
     }
   }
